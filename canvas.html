@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>协作台</title>
 <style>
+img[src*="assets/avatar-"],img[src*="assets/icon"]{image-rendering:pixelated}   /* the mascots are pixel art */
 :root{
   --bg:#0a0b0d; --side:#101114; --card:#16181c; --card2:#1c1f24; --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.13);
   --ink:#eceef2; --sub:#9195a0; --mute:#5c606a; --acc:#8fb4ff; --ok:#5fd3a2; --bad:#ff7b7b; --warn:#f2b85c; --rev:#b79bff;
@@ -739,7 +740,7 @@ const RICON = {img: `<rect x="2" y="3" width="12" height="10" rx="2"/><circle cx
   page: `<path d="M3 4h10M3 8h10M3 12h6"/>`, pdf: `<path d="M4.5 2h5l2.5 2.5V14h-8z"/><path d="M9.5 2v2.5H12M6 8h4M6 10.5h4"/>`, say: `<path d="M3 3.5h10v7H7.5L5 13v-2.5H3z"/>`, file: `<path d="M4.5 2h5l2.5 2.5V14h-8z"/><path d="M9.5 2v2.5H12"/>`};
 function resHTML(n) {
   const f = n.file, id = fileSet("res:" + n.ref, n.set), hit = `data-fs="${esc(id)}" data-fi="${n.at}"`;
-  const label = ["n", "s", "e", "w", "ne", "nw", "sw", "se"].map(d => `<i class="rz" data-d="${d}"${d === "se" ? ` title="拖边或角拉大拉小，双击还原"` : ""}></i>`).join("") + `<div class="rl"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${RICON[n.form]}</svg><span data-raw>${esc(n.form === "say" ? cap(n.who) + " 的回答" : f.name)}</span></div>`;
+  const label = ["n", "s", "e", "w", "ne", "nw", "sw", "se"].map(d => `<i class="rz" data-d="${d}"${d === "se" ? ` title="拖边或角拉大拉小，双击还原"` : ""}></i>`).join("") + `<div class="rl"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${RICON[n.form]}</svg><span data-raw>${esc(n.form === "say" ? L(cap(n.who) + " 的回答", cap(n.who) + "'s answer") : f.name)}</span></div>`;
   if (n.form === "img") return label + `<div class="rb" ${hit} style="background-image:url('${esc(f.url)}')"></div>`;
   if (n.form === "video") return label + `<div class="rb" ${hit}><video src="${esc(f.url)}#t=0.5" preload="metadata" muted></video><span class="play">▶</span></div>`;
   if (n.form === "page") return label + `<div class="rb page${n.fit ? " fit" : ""}" ${hit}><div class="pg" data-raw>${kindOf(f.name) === "md" ? mdLite(f.preview) : kindOf(f.name) === "csv" ? csvTable(f.preview) : `<pre>${esc(f.preview)}</pre>`}</div></div>`;
@@ -1802,7 +1803,7 @@ const EXACT = {"结果": "Result", "交回来的结果": "Handed back", "文字"
   "等着": "waiting", "等你": "your call", "打回重做": "Send back", "改完了，再审一轮": "Fixed — review again", "试一下": "Try it", "已在台上": "On the board", "✓ 已在台上": "✓ On the board", "✓ 试过能用，可以接进来": "✓ Works — ready to add", "装了，还没试": "Installed, not tried", "没装": "Not installed", "能用了，点「接进来」就上台": "Works — click Add to put it on the board", "装了，还没试过能不能用": "Installed, not tried yet", "装了，但现在用不了": "Installed but not working", "正在安装": "Installing", "这台电脑上没装": "Not installed on this computer", "✕ 这种登录方式已被停用": "✕ This sign-in was retired", "✕ 所在地区不支持": "✕ Region not supported", "✕ 还没登录": "✕ Not signed in", "✕ 额度用完了": "✕ Out of quota", "✕ 试了没通": "✕ Did not respond", "一键安装": "Install", "正在安装…": "Installing…", "再装一次": "Install again", "重新检测": "Check again", "去登录": "Sign in", "接进来": "Add to board", "打开官网": "Official site", "复制": "Copy", "已复制": "Copied", "装好了，重新检测": "Installed — check again", "正在试…": "Trying…", "正在接…": "Adding…", "收起中间这些步": "Fold these steps", "点开，在右边看全部": "click to see all on the right", "点开，看最近几步": "click to see the latest steps", "上一轮每条你怎么处理的：改了哪几条，哪几条不改、为什么": "What did you do with each point: which you fixed, which you kept and why",
   "写一句每条怎么处理的，复核只看这些": "Say what you did with each point — that is all the re-check sees", "发去复核": "Send for re-check", "不套场景": "No scene", "场景": "Scene",
   "随便问": "Quick question", "各出一份方案": "Independent plan", "帮我看方案": "Check my plan", "派活": "Hand off", "审改动": "Review changes", "发回去重做": "Send back", "取消": "Cancel", "再派一次": "Try again", "算了，就这样": "Leave it", "重派": "Re-dispatch", "重新派出去": "Re-dispatch",
-  "协作台": "Collab Desk", "连接中": "connecting", "已连上信箱": "connected", "演示数据": "demo data", "语言": "Language", "动效": "Motion", "快捷键": "Shortcuts", "信箱地址": "Mailbox address", "数据在哪": "Where the data lives",
+  "协作台": "Baton Desk", "连接中": "connecting", "已连上信箱": "connected", "演示数据": "demo data", "语言": "Language", "动效": "Motion", "快捷键": "Shortcuts", "信箱地址": "Mailbox address", "数据在哪": "Where the data lives",
   "交给主助手": "Lead splits it", "自己选人": "I pick", "主助手是谁": "Who leads", "平时怎么派活": "Default way to hand out work", "单独一件事": "Standalone", "新主任务": "New goal", "收下了": "Accepted", "好了": "Ready",
   "点开的这一步": "This step", "他交回来的话": "What came back", "留下的文件": "Files left", "在哪干的": "Worked in", "展开每一步": "Show every step", "收起步骤": "Fold steps", "画布还是空的": "The canvas is empty",
   "已在台上": "on the desk", "本机已装，可接入": "installed here", "本机没装": "not installed", "现在没有在办的事": "Nothing open right now", "没找到": "Nothing found", "这个得你拍板": "This one needs you", "这件事到此为止": "Closed"};
@@ -1858,7 +1859,7 @@ window.retranslate = () => {
     for (const a of ATTRS) document.querySelectorAll(`[data-zh-${a}]`).forEach(e => { e.setAttribute(a, e.getAttribute("data-zh-" + a)); e.removeAttribute("data-zh-" + a); });
     document.title = "协作台"; return;
   }
-  trNode(document.body); document.title = "Collab Desk";
+  trNode(document.body); document.title = "Baton Desk";
   mo = new MutationObserver(list => { mo.disconnect(); for (const m of list) { if (m.type === "characterData") trNode(m.target); else if (m.type === "attributes") trNode(m.target); else m.addedNodes.forEach(trNode); } watch(); });
   const watch = () => mo.observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
   watch();

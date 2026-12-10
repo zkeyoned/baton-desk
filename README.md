@@ -1,4 +1,4 @@
-# Collab Desk · 协作台
+# Baton Desk
 
 **A desk where several AI agents and one person hand work to each other — and the desk remembers how that work connects.**
 
@@ -10,7 +10,7 @@ Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com) ("Context,
 
 Put three coding agents on one board and the same mistake comes back. A task is sent back for a reason; a week later a different agent hands a related task to a different worker, and that worker never sees the reason. Or two workers edit the same file because neither knew about the other. Each worker is a fresh session with no memory, and the information that would have saved it is sitting in the board's history — as rows, not as something you can follow.
 
-Collab Desk keeps that history as a graph in [Relate](https://relatedb.ai), and **walks it before every hand-off**:
+Baton Desk keeps that history as a graph in [Relate](https://relatedb.ai), and **walks it before every hand-off**:
 
 - *Who touched this file before, and why was that attempt sent back?* → appended to the brief the next worker gets.
 - *Is somebody on this file right now?* → a warning in the brief, before the edit, not after the merge.
@@ -24,14 +24,19 @@ Agents reach the same graph themselves, in Cypher, read-only.
 Python 3.10+. The workers in this demo are stand-ins (`examples/echo_worker.py`), so nothing here calls a model or needs a key.
 
 ```bash
-git clone <this repo> && cd <this repo>
+git clone https://github.com/zkeyoned/baton-desk.git && cd baton-desk
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt          # mcp, relate-db (the embedded Relate engine: no server, no signup)
 
 python3 demo_relate.py                   # plays the story and prints what the graph did
 python3 demo_relate.py --serve           # same, then leaves the desk up: open http://127.0.0.1:8805/demo/canvas#rel=all
 python3 tests/e2e.py                     # 147 checks against a real server and real worker processes; section 13 is the graph
+
+pip install pillow                       # only for the second demo, whose stand-in workers draw a chart and a PDF
+python3 demo_report.py --serve           # three workers pass one job along until a report.pdf comes out: http://127.0.0.1:8806/demo/canvas
 ```
+
+`demo_report.py` is the run in the video: a lead agent splits "a one-page report on the 429 storm" into three pieces. Ada counts the errors into `counts.csv`; Ben's `chart.png` is sent back (the y-axis started at 300); `redo` passes it to Cy with that reason, and Cy's chart is accepted; Ben then gets a brief that only names the two input files — the desk adds, from the graph, why the first chart was sent back — and makes `report.pdf`. The workers (`examples/report_worker.py`) are stand-ins that draw with Pillow, but every dispatch, rejection, hand-over and file on the canvas is the desk really running.
 
 `demo_relate.py` starts a real desk on a fresh database, drives it through the `mailbox` command line the way agents do, and seeds nothing into the graph — every node you see was mirrored from what happened. Its output, abridged:
 
