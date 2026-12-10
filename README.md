@@ -30,7 +30,7 @@ pip install -r requirements.txt          # mcp, relate-db (the embedded Relate e
 
 python3 demo_relate.py                   # plays the story and prints what the graph did
 python3 demo_relate.py --serve           # same, then leaves the desk up: open http://127.0.0.1:8805/demo/canvas#rel=all
-python3 tests/e2e.py                     # 143 checks against a real server and real worker processes; section 13 is the graph
+python3 tests/e2e.py                     # 147 checks against a real server and real worker processes; section 13 is the graph
 ```
 
 `demo_relate.py` starts a real desk on a fresh database, drives it through the `mailbox` command line the way agents do, and seeds nothing into the graph — every node you see was mirrored from what happened. Its output, abridged:
@@ -108,7 +108,8 @@ OPTIONAL MATCH (g:Goal)-[:SPLIT_INTO]->(t)
 OPTIONAL MATCH (later:Task)-[:RETRY_OF]->(t)
 OPTIONAL MATCH (later)-[:ASSIGNED_TO]->(la:Agent)
 RETURN t.id, t.title, t.outcome, a.name AS worker, score, files, terms,
-       collect(DISTINCT l.text) AS lessons, later.id AS retried_as, later.outcome AS retry_outcome, la.name AS retry_worker
+       collect(DISTINCT l.text) AS lessons,
+       collect(DISTINCT {id: later.id, outcome: later.outcome, worker: la.name}) AS retries
 ORDER BY score DESC, t.ts DESC LIMIT $k
 ```
 
@@ -295,7 +296,7 @@ echo '{"url": "http://127.0.0.1:8805/dev-secret/canvas"}' > config.json
 python3 tests/e2e.py
 ```
 
-起一个真的服务和真的工人进程，在临时数据库上跑完整流程：消息与门铃、人优先、防刷屏、群聊、抢单、派活到验收、打回、失败与超时、问题必须被回答、文件占用、打回重做、流程日志、主任务、场景与再审一轮。当前 143 项全过（第 13 节是关系图）。
+起一个真的服务和真的工人进程，在临时数据库上跑完整流程：消息与门铃、人优先、防刷屏、群聊、抢单、派活到验收、打回、失败与超时、问题必须被回答、文件占用、打回重做、流程日志、主任务、场景与再审一轮。当前 147 项全过（第 13 节是关系图）。
 
 只想看一眼界面长什么样，可以 `python3 seed_demo.py` 灌一份示例数据（看板会标明是示例）。
 

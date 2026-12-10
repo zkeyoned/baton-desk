@@ -96,11 +96,11 @@ class Graph:
     def _open(self):
         if relate is None:
             raise RuntimeError("Relate is not installed (pip install relate-db)")
-        for i in range(40):                     # another call (or an outside tool) may hold the file for a moment
+        for i in range(12):                     # another call (or an outside tool) may hold the file for a moment
             try:
                 return relate.connect(self.path)
-            except relate.OperationalError as e:
-                if "locked" not in str(e) or i == 39:
+            except relate.DatabaseError as e:
+                if "locked" not in str(e) or i == 11:
                     raise
                 time.sleep(0.05)
 
@@ -132,10 +132,10 @@ class Graph:
                 cols = list(cur.columns or [])
                 rows = []
                 for r in cur:
-                    rows.append({k: _plain(v) for k, v in dict(r).items()})
                     if len(rows) >= limit:
-                        break
-                return {"columns": cols, "rows": rows, "truncated": len(rows) >= limit}
+                        return {"columns": cols, "rows": rows, "truncated": True}
+                    rows.append({k: _plain(v) for k, v in dict(r).items()})
+                return {"columns": cols, "rows": rows, "truncated": False}
             finally:
                 conn.rollback()
         return self._run(go)
@@ -149,8 +149,10 @@ class Graph:
         src.row_factory = sqlite3.Row
         try:
             stamp = src.execute("select (select coalesce(max(id),0) from event) || ':' || (select coalesce(max(updated),0) from ticket)"
-                                " || ':' || (select count(*) from goal) || ':' || (select count(*) from lease)"
+                                " || ':' || (select count(*) from goal) || ':' || (select count(*) from lease) || '/' || (select count(*) from lease where expires > strftime('%s','now'))"
                                 " || ':' || (select coalesce(max(id),0) from job) || ':' || (select count(*) from job where status in ('new','taken'))").fetchone()[0]
+            if src.execute("select 1 from sqlite_master where name='ctx_note'").fetchone():
+                stamp += ":" + str(src.execute("select coalesce(max(id),0) from ctx_note").fetchone()[0])
             stamp = f"v{SCHEMA_VERSION}:{stamp}"
 
             def same(conn):
@@ -164,13 +166,15 @@ class Graph:
         def write(conn):
             old = self._rows(conn, "MATCH (m:Meta {id:'sync'}) RETURN m.stamp AS s")
             if old and not str(old[0]["s"]).startswith(f"v{SCHEMA_VERSION}:"):      # the shape changed: rebuild from SQLite, which has everything
-                conn.execute("MATCH (n) DETACH DELETE n")
-            self._write(conn, data, stamp)
+                self._write(conn, data, stamp, wipe=True)
+            else:
+                self._write(conn, data, stamp)
         self._run(write, write=True)
         return True
 
     def _collect(self, src):
-        has = lambda table, col: col in {r[1] for r in src.execute(f"pragma table_info({table})")}
+        cols = {}
+        has = lambda table, col: col in (cols.get(table) or cols.setdefault(table, {r[1] for r in src.execute(f"pragma table_info({table})")}))
         goals = [dict(g) for g in src.execute("select * from goal")]
         jobs = [dict(j) for j in src.execute("select * from job")]
         tickets = {t["id"]: dict(t) for t in src.execute("select * from ticket")}
@@ -242,17 +246,21 @@ class Graph:
         notes = []
         if src.execute("select 1 from sqlite_master where name='ctx_note'").fetchone():
             notes = [dict(n) for n in src.execute("select * from ctx_note")]
+            for n in notes:
+                n["files"] = json.dumps([_anchor(p, anchored) for p in json.loads(n.get("files") or "[]")], ensure_ascii=False)
         held = [{"holder": l["holder"], "path": l["path"], "why": l.get("why") or "", "until": l["expires"]}
                 for l in leases if (l.get("expires") or 0) > now]
         return {"goals": goals, "tasks": tasks, "agents": agents, "people": sorted(p for p in people if p),
                 "held": held, "notes": notes}
 
-    def _write(self, conn, d, stamp):
+    def _write(self, conn, d, stamp, wipe=False):
         ex = conn.execute
         for label, key in (("Task", "id"), ("Goal", "id"), ("Agent", "name"), ("File", "path"), ("Term", "text"), ("Lesson", "id")):
             ex(f"CREATE CONSTRAINT {label.lower()}_{key} IF NOT EXISTS FOR (n:{label}) REQUIRE n.{key} IS UNIQUE")
         conn.autocommit = False
         try:
+            if wipe:
+                ex("MATCH (n) DETACH DELETE n")
             ex("UNWIND $rows AS r MERGE (a:Agent {name:r.name}) SET a.kind = r.kind",
                {"rows": [{"name": p, "kind": "member"} for p in d["people"]] +
                         [{"name": n, "kind": k} for n, k in d["agents"].items() if n]})
@@ -333,7 +341,7 @@ class Graph:
     OPTIONAL MATCH (later)-[:ASSIGNED_TO]->(la:Agent)
     RETURN t.id AS id, t.ticket AS ticket, t.title AS title, t.outcome AS outcome, t.ts AS ts, a.name AS worker,
            score, files, terms, collect(DISTINCT l.text) AS lessons, g.id AS goal, g.title AS goal_title,
-           later.id AS retried_as, later.outcome AS retry_outcome, la.name AS retry_worker
+           collect(DISTINCT {id: later.id, outcome: later.outcome, worker: la.name, ts: later.ts}) AS retries
     ORDER BY score DESC, ts DESC LIMIT $k
     """
 
@@ -371,13 +379,14 @@ class Graph:
     WHERE (x:File AND x.path IN $files) OR (x:Term AND x.text IN $terms)
     WITH l, sum(CASE WHEN x:File THEN 4.0 ELSE 1.0 END) AS w WHERE w >= $floor
     OPTIONAL MATCH (a:Agent)-[:NOTED]->(l)
-    RETURN l.id AS id, l.text AS text, a.name AS by, w ORDER BY w DESC, l.ts DESC LIMIT 4
+    RETURN l.id AS id, l.text AS text, head(collect(a.name)) AS by, w, l.ts AS ts ORDER BY w DESC, ts DESC LIMIT 4
     """
 
     def recall(self, text, cwd="", worker="", goal=None, self_id="", k=4):
         """Everything the graph connects to a piece of work, as data."""
         self.sync()
         files, terms = paths_in(text, cwd), terms_in(text)
+        raw = paths_in(text)                       # as written, before the working directory was applied
         p = {"files": files, "terms": terms, "self": self_id or "", "k": k, "floor": 2.0}
 
         def go(conn):
@@ -393,7 +402,7 @@ class Graph:
             out["track"] = self._rows(conn, self.TRACK, p) if (files or terms) else []
             out["clashes"] = self._rows(conn, self.CLASH, p) if files else []
             out["siblings"] = self._rows(conn, self.SIBLINGS, {"goal": int(goal), "self": self_id or ""}) if goal else []
-            out["notes"] = self._rows(conn, self.NOTES, p) if (files or terms) else []
+            out["notes"] = self._rows(conn, self.NOTES, dict(p, files=list(dict.fromkeys(files + raw)))) if (files or terms) else []
             return out
         r = self._run(go)
         # one line per piece of work: a task that was retried shows up once, with how the retry went
@@ -403,7 +412,17 @@ class Graph:
                 continue
             seen.add(t["id"])
             t["lessons"] = [l for l in t["lessons"] if l]
+            tries = sorted((x for x in t.pop("retries", []) if x and x.get("id")), key=lambda x: x.get("ts") or 0)
+            if tries:
+                t["retried_as"], t["retry_outcome"], t["retry_worker"] = tries[-1]["id"], tries[-1]["outcome"], tries[-1]["worker"]
             rel.append(t)
+        clash, once = [], set()                    # a file with two running tasks and a holder is still one warning each
+        for c in r["clashes"]:
+            for key, keep in ((("task", c["file"], c.get("task")), ("task", "title", "worker")), (("hold", c["file"], c.get("holder")), ("holder", "why"))):
+                if key[2] and key not in once:
+                    once.add(key)
+                    clash.append({"file": c["file"], **{f: c.get(f) for f in keep}})
+        r["clashes"] = clash
         r["related"] = rel
         r["suggest"] = _suggest(r["track"], worker)
         return r
@@ -496,7 +515,7 @@ class Graph:
         return self._run(go)
 
 
-def add_note(sqlite_path, author, text, task="", files=None):
+def add_note(sqlite_path, author, text, task="", files=None, ticket="", root=""):
     """Something an agent or the person wants the desk to remember, tied to a task and/or files."""
     c = sqlite3.connect(sqlite_path, timeout=10)
     try:
@@ -504,8 +523,9 @@ def add_note(sqlite_path, author, text, task="", files=None):
         cur = c.execute("insert into ctx_note(ts,author,text,task,files) values(?,?,?,?,?)",
                         (time.time(), author, text[:2000], task or "", json.dumps(files or [], ensure_ascii=False)))
         # the mirror looks at the flow log to know something changed
-        c.execute("insert into event(ts,actor,type,ref,target,text,root) values(?,?,?,?,?,?,?)",
-                  (time.time(), author, "remember", task or f"note-{cur.lastrowid}", "", text[:300], task or f"note-{cur.lastrowid}"))
+        if ticket:
+            c.execute("insert into event(ts,actor,type,ref,target,text,root) values(?,?,?,?,?,?,?)",
+                      (time.time(), author, "remember", ticket, "", text[:300], root or ticket))
         c.commit()
         return cur.lastrowid
     finally:

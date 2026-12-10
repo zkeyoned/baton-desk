@@ -688,10 +688,24 @@ def remember(text: str, task: str = "", files: list[str] | None = None, sender: 
     """Leave a fact on the desk for whoever works on this next, tied to a task (job-N or its ticket) and/or files.
     It is handed to later tasks that connect to the same files or topic."""
     try:
-        nid = ctxmod.add_note(DB, (sender or DEFAULT_AGENT).strip().lower(), text, _job_key(task), files or [])
+        key, ticket, root = _note_target(task)
+        nid = ctxmod.add_note(DB, (sender or DEFAULT_AGENT).strip().lower(), text, key, files or [], ticket, root)
     except Exception as e:
         return f"not remembered: {e}"
     return f"remembered as note {nid}"
+
+
+def _note_target(task):
+    """(graph key, ticket, flow root) of the task a note is about; a task nobody has heard of is an error, not a new card."""
+    key = _job_key(task)
+    if not key:
+        return "", "", ""
+    with db() as c:
+        j = c.execute("select ticket from job where id=?", (int(key[4:]) if key[4:].isdigit() else -1,)).fetchone() if key.startswith("job-") else None
+        if not j:
+            raise ValueError(f"no task {task!r} on this desk")
+        e = c.execute("select root from event where ref=? and root is not null order by id limit 1", (j["ticket"],)).fetchone()
+    return key, j["ticket"], (e["root"] if e else j["ticket"])
 
 
 def _job_key(task):
@@ -1591,11 +1605,11 @@ async def api_context(req: Request):
     p = req.query_params
     try:
         if p.get("task"):
-            return JSONResponse({"ok": True, "given": CTX.given(p["task"])})
+            return JSONResponse({"ok": True, "given": await asyncio.to_thread(CTX.given, p["task"])})
         if p.get("text"):
-            block, info, given = CTX.brief_for(p["text"], p.get("cwd", ""), p.get("worker", ""), p.get("goal") or None)
+            block, info, given = await asyncio.to_thread(CTX.brief_for, p["text"], p.get("cwd", ""), p.get("worker", ""), p.get("goal") or None)
             return JSONResponse({"ok": True, "block": block, "given": given, **info})
-        return JSONResponse({"ok": True, **CTX.stats()})
+        return JSONResponse({"ok": True, **await asyncio.to_thread(CTX.stats)})
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=400)
 
@@ -1610,9 +1624,9 @@ async def api_graph(req: Request):
         if req.method == "POST":
             d = await req.json()
             CTX.sync()
-            return JSONResponse({"ok": True, **CTX.query(d["cypher"], d.get("params") or {})})
+            return JSONResponse({"ok": True, **await asyncio.to_thread(CTX.query, d["cypher"], d.get("params") or {})})
         p = req.query_params
-        return JSONResponse({"ok": True, **CTX.view(goal=p.get("goal") or None, task=p.get("task") or None)})
+        return JSONResponse({"ok": True, **await asyncio.to_thread(lambda: CTX.view(goal=p.get("goal") or None, task=p.get("task") or None))})
     except Exception as e:
         return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=400)
 
@@ -1628,7 +1642,8 @@ async def api_remember(req: Request):
         if not (d.get("text") or "").strip():
             raise ValueError("say what to remember")
         files = [f for f in (ctxmod.paths_in(" ".join(d.get("files") or []) + " ") or [])]
-        return JSONResponse({"ok": True, "id": ctxmod.add_note(DB, me, d["text"].strip(), _job_key(d.get("task")), files)})
+        key, ticket, root = _note_target(d.get("task"))
+        return JSONResponse({"ok": True, "id": ctxmod.add_note(DB, me, d["text"].strip(), key, files, ticket, root)})
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 

@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -592,6 +593,19 @@ try:
         known = [v for v in ev.get("known", {}).values() if v.get("job") == f"job-{j2}"]
         check("the canvas is told how many facts the attempt was given", known and known[0]["n"] >= 1, str(ev.get("known")))
         wait_for(lambda: stage_of(j2)[0] in ("review", "failed"), 30)
+
+        r = api("/api/context?text=" + urllib.parse.quote("Rename things in billing/retry.py"))
+        check("asking the graph directly works (a broken graph would hide behind 'nothing attached')",
+              r.get("ok") and not r.get("error") and "worker_b" in (r.get("block") or ""), str(r)[:300])
+        before = len(api("/api/events?limit=500").get("events", []))
+        code, out = mb("agent_a", "remember", "retry() is imported by the nightly export: keep its signature.", "--file", "billing/retry.py")
+        ev2 = api("/api/events?limit=500").get("events", [])
+        check("a note about a file is not a task: nothing new appears in the flow", code == 0 and len(ev2) == before
+              and not any(str(e.get("root", "")).startswith("note-") for e in ev2), out)
+        r = api("/api/context?cwd=/srv/app&text=" + urllib.parse.quote("Sort the imports in billing/retry.py"))
+        check("the note reaches later work on that file, however the path was spelled", "nightly export" in (r.get("block") or ""), str(r)[:400])
+        code, out = mb("agent_a", "remember", "nothing", "--task", "no-such-ticket")
+        check("a note about a task nobody has heard of is refused", code != 0 or "no task" in out, out)
 
         g = api("/api/graph", {"cypher": "MATCH (f:File {name: 'retry.py'})<-[:TOUCHED]-(t:Task)<-[:ABOUT]-(l:Lesson) "
                                          "MATCH (t)-[:ASSIGNED_TO]->(a:Agent) RETURN t.id AS task, a.name AS worker, l.text AS why"})

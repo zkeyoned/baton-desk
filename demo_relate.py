@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -66,6 +67,7 @@ env = dict(os.environ, MAILBOX_SECRET=SECRET, MAILBOX_PORT=str(port), MAILBOX_HO
            MAILBOX_OPERATOR="you", MAILBOX_URL=URL, MAILBOX_WORKERS_FILE=os.path.join(DESK, "workers.json"),
            MAILBOX_WORK_DIR=os.path.join(DESK, "work"), MAILBOX_POLL="0.4", MAILBOX_BEAT="0.3", ECHO_STEP="0.5")
 procs = []
+signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))   # a plain `kill` also takes the workers down
 
 
 def spawn(*args):

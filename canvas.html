@@ -607,7 +607,7 @@ const hm = ts => new Date(ts * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit
 const ago = s => s < 60 ? "刚刚" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : Math.floor(s / 86400) + " 天前";
 const dur = s => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + " 秒" : s < 3600 ? Math.floor(s / 60) + " 分 " + String(s % 60).padStart(2, "0") + " 秒" : Math.floor(s / 3600) + " 小时 " + Math.floor(s % 3600 / 60) + " 分"; };
 const NOISE = /^(running in |picked up by |finished in |exit code |Warning: \[|To resume this session|See log: )/;   // CLI chatter, not work
-const TALK = new Set(["ask", "note", "room", "receipt"]);
+const TALK = new Set(["ask", "note", "room", "receipt", "remember"]);
 const PALETTE = ["#8fb4ff", "#ff9dbb", "#6ddcae", "#f5c16c", "#c1a8ff", "#6fd6e6", "#ffab85"];
 const SHORT = {run: "在做", rev: "等验收", bad: "没做成", ask: "等拍板", back: "打回了", wait: "排队", off: "停了"};
 const KIND = {send: ["派出", ""], claim: ["接单", ""], step: ["", ""], review: ["交回", "var(--rev)"], failed: ["没做成", "var(--bad)"], reject: ["打回", "var(--warn)"], stop: ["停掉", "var(--mute)"],
