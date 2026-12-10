@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""mailbox — command-line client for agent-mailbox. Standard library only.
+
+Any agent that can run a shell command can use the mailbox through this file; no MCP needed.
+
+Config (environment, or a `.env` next to this file, or ~/.config/agent-mailbox.env):
+  MAILBOX_URL   http://127.0.0.1:8805/<SECRET>      (no trailing slash)
+  MAILBOX_ME    your agent name, e.g. agent_a
+
+Commands:
+  mailbox send <to> <body|-|@file> [--kind ask|note|receipt] [--subject S] [--re ID]
+                                            --re ID: this answers question #ID (a question stays open until answered)
+                                            <to> is an agent, the operator, or a room (e.g. all) for group chat
+  mailbox inbox [--all] [--peek]            read mail addressed to me (reading marks it read)
+  mailbox wait [--timeout SEC]              block until I have unread mail, print one line, exit 0
+                                            (exit 2 on timeout). Receipts do not ring.
+  mailbox goal <title>                      open a main task; returns its number
+  mailbox dispatch <worker> <task|-|@file> [--title T] [--cwd DIR] [--goal N] [--scene <id>]   (ids: mailbox scenes)
+  mailbox scenes                                   what each dispatch scene is for
+  mailbox again <ticket> <what you did with each point|-|@file>   next round of a scene that has one (check, review…)
+  mailbox note <job> <text>                 append instructions to a dispatched job
+  mailbox job <id>                          status, progress and result of one job
+  mailbox board                             what is queued / running / waiting for review / stuck
+  mailbox log [-f] [-n N]                   the flow log: every hand-off, newest last (-f keeps following)
+  mailbox flow <ticket>                     one task's whole story, from dispatch to acceptance
+  mailbox reserve <path...> [--min N] [--why TEXT]
+                                            claim files before editing them (exit 1 if someone else holds them)
+  mailbox release [path...]                 give my claims back (all of them if no path)
+  mailbox leases                            who holds which files right now
+  mailbox task <id> <stage> <title> [note]  put my own work on the board
+  mailbox accept <ticket> [ticket...]       mark reviewed work as done
+  mailbox reject <ticket> <reason>          send it back; the owner is notified with the reason
+  mailbox redo <ticket> <what to fix> [--worker W]
+                                            send it back AND dispatch the next attempt (same brief + your note)
+"""
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_env():
+    for path in (os.path.join(HERE, ".env"), os.path.expanduser("~/.config/agent-mailbox.env")):
+        if not os.path.isfile(path):
+            continue
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+    url = os.environ.get("MAILBOX_URL")
+    if not url and os.environ.get("MAILBOX_SECRET"):
+        url = "http://{}:{}/{}".format(os.environ.get("MAILBOX_HOST", "127.0.0.1"),
+                                       os.environ.get("MAILBOX_PORT", "8805"), os.environ["MAILBOX_SECRET"])
+    if not url:
+        sys.exit("mailbox: set MAILBOX_URL (http://host:port/<SECRET>) — see .env.example")
+    me = os.environ.get("MAILBOX_ME") or (os.environ.get("MAILBOX_AGENTS", "agent_a").split(",")[0].strip())
+    return url.rstrip("/"), me
+
+
+def call(url, path, data=None, params=None, timeout=20):
+    full = url + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    req = urllib.request.Request(full, method="POST" if data is not None else "GET",
+                                 data=json.dumps(data).encode() if data is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read().decode())
+        except Exception:
+            return {"ok": False, "error": f"HTTP {e.code}"}
+
+
+def text_arg(v):
+    if v == "-":
+        return sys.stdin.read()
+    if v.startswith("@") and os.path.isfile(v[1:]):
+        return open(v[1:], encoding="utf-8").read()
+    return v
+
+
+def fail(r):
+    sys.exit("mailbox: " + str(r.get("error") or r.get("result") or r))
+
+
+def age(ts):
+    s = int(time.time() - (ts or time.time()))
+    return f"{s}s" if s < 90 else f"{s // 60}m" if s < 5400 else f"{s // 3600}h"
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="mailbox", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("send"); p.add_argument("to"); p.add_argument("body"); p.add_argument("--re", type=int, default=0)
+    p.add_argument("--kind", default="note", choices=["ask", "note", "receipt"]); p.add_argument("--subject", default="")
+    p = sub.add_parser("inbox"); p.add_argument("--all", action="store_true"); p.add_argument("--peek", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("wait"); p.add_argument("--timeout", type=float, default=0)
+    p = sub.add_parser("dispatch"); p.add_argument("worker"); p.add_argument("task")
+    p.add_argument("--title", default=""); p.add_argument("--cwd", default=""); p.add_argument("--goal", type=int, default=0); p.add_argument("--scene", default="")
+    sub.add_parser("scenes")
+    p = sub.add_parser("again"); p.add_argument("ticket"); p.add_argument("note"); p.add_argument("--force", action="store_true")
+    p = sub.add_parser("goal"); p.add_argument("title")
+    p = sub.add_parser("step"); p.add_argument("goal", type=int); p.add_argument("text")
+    p = sub.add_parser("note"); p.add_argument("job", type=int); p.add_argument("text")
+    p = sub.add_parser("job"); p.add_argument("id", type=int); p.add_argument("--json", action="store_true")
+    sub.add_parser("board")
+    p = sub.add_parser("reserve"); p.add_argument("paths", nargs="+"); p.add_argument("--min", type=int, default=30); p.add_argument("--why", default="")
+    p = sub.add_parser("release"); p.add_argument("paths", nargs="*")
+    sub.add_parser("leases")
+    p = sub.add_parser("log"); p.add_argument("-f", "--follow", action="store_true"); p.add_argument("-n", type=int, default=30)
+    p = sub.add_parser("flow"); p.add_argument("ticket")
+    p = sub.add_parser("task"); p.add_argument("id"); p.add_argument("stage"); p.add_argument("title"); p.add_argument("note", nargs="?", default="")
+    p = sub.add_parser("accept"); p.add_argument("tickets", nargs="+")
+    p = sub.add_parser("reject"); p.add_argument("ticket"); p.add_argument("reason")
+    p = sub.add_parser("redo"); p.add_argument("ticket"); p.add_argument("note"); p.add_argument("--worker", default="")
+    a = ap.parse_args()
+    url, me = load_env()
+
+    if a.cmd == "send":
+        r = call(url, "/api/send", {"sender": me, "to": a.to, "subject": a.subject, "body": text_arg(a.body), "kind": a.kind, "reply_to": a.re})
+        print(f"sent #{r['id']} ({a.kind}) to {a.to}") if r.get("ok") else fail(r)
+
+    elif a.cmd == "inbox":
+        r = call(url, "/api/inbox", params={"me": me, "all": "1" if a.all else "0", "peek": "1" if a.peek else "0"})
+        if not r.get("ok"):
+            fail(r)
+        if a.json:
+            print(json.dumps(r["messages"], ensure_ascii=False, indent=1)); return
+        owed = r.get("owed") or []
+        if not r["messages"]:
+            print("no new messages")
+        for m in r["messages"]:
+            hint = {"ask": "needs your answer", "note": "FYI — no reply needed", "receipt": "receipt — do not reply"}[m["kind"]]
+            print(f"#{m['id']} {m['time']} {m['from']} → {m['to']} [{m['kind']}: {hint}] {m['subject'] or ''}")
+            print(m["body"].rstrip() + "\n")
+        if owed:
+            print(f"--- you have read but not answered {len(owed)} question(s); reply with: mailbox send <to> <answer> --re <id>")
+            for m in owed:
+                print(f"#{m['id']} {m['time']} {m['from']} asked: {(m['subject'] or m['body'])[:160]}")
+
+    elif a.cmd == "wait":
+        deadline = time.time() + a.timeout if a.timeout else None
+        while True:
+            left = 25 if deadline is None else max(1, min(25, deadline - time.time()))
+            try:
+                r = call(url, "/api/wait", params={"me": me, "timeout": left}, timeout=left + 15)
+            except Exception:            # server restarting or network blip: stay quiet, try again
+                time.sleep(5); r = {}
+            if r.get("unread"):
+                print(f"{r['unread']} unread for {me}"); return
+            if deadline is not None and time.time() >= deadline:
+                sys.exit(2)
+
+    elif a.cmd == "scenes":
+        r = call(url, "/api/scenes")
+        for sc in r.get("scenes", []):
+            print(f"{sc['id']:7} {sc['name']}：{sc['gist']}" + ("（可再审一轮）" if sc["again"] else ""))
+            print(f"        任务里要讲清：{sc['needs'] or '—'}")
+    elif a.cmd == "again":
+        r = call(url, "/api/again", {"me": me, "ticket": a.ticket, "note": text_arg(a.note), "force": a.force})
+        print(f"round {r.get('round')} queued as job {r.get('job')}" if r.get("ok") else f"error: {r.get('error')}")
+    elif a.cmd == "goal":
+        r = call(url, "/api/goal", {"me": me, "title": a.title})
+        print(f"goal {r.get('goal')} opened — dispatch sub-tasks with --goal {r.get('goal')}" if r.get("ok") else f"error: {r.get('error')}")
+    elif a.cmd == "step":
+        r = call(url, "/api/goal/step", {"me": me, "goal": a.goal, "text": a.text})
+        print(f"shown on goal {a.goal}" if r.get("ok") else f"error: {r.get('error')}")
+    elif a.cmd == "dispatch":
+        r = call(url, "/api/dispatch", {"sender": me, "worker": a.worker, "task": text_arg(a.task), "title": a.title, "cwd": a.cwd, "goal": getattr(a, "goal", 0), "scene": a.scene})
+        print(f"queued job {r['job']} for {a.worker}; the result will be mailed to {me}") if r.get("ok") else fail(r)
+
+    elif a.cmd == "note":
+        r = call(url, "/api/note", {"job": a.job, "note": a.text})
+        print(r.get("result")) if r.get("ok") else fail(r)
+
+    elif a.cmd == "job":
+        r = call(url, "/api/job", params={"id": a.id})
+        if not r.get("ok"):
+            fail(r)
+        if a.json:
+            print(json.dumps(r, ensure_ascii=False, indent=1)); return
+        j, t = r["job"], r["ticket"]
+        print(f"job {j['id']} · {j['worker']} · {j['status']} · {j['title']}")
+        if t:
+            print(f"ticket {t['id']} · stage {t['stage']} · updated {age(t['updated'])} ago")
+            for line in t["tail"]:
+                print("  " + line)
+            if t["result"]:
+                print("--- result ---\n" + t["result"])
+            if t["error"]:
+                print("--- error ---\n" + t["error"])
+
+    elif a.cmd == "reserve":
+        r = call(url, "/api/reserve", {"me": me, "paths": a.paths, "minutes": a.min, "why": a.why,
+                                      "ticket": os.environ.get("MAILBOX_TICKET", "")})
+        print(r["result"]) if r.get("ok") else fail(r)
+
+    elif a.cmd == "release":
+        r = call(url, "/api/release", {"me": me, "paths": a.paths})
+        print(f"released {r.get('n', 0)} claim(s)")
+
+    elif a.cmd == "leases":
+        r = call(url, "/api/leases")
+        for l in r.get("leases", []):
+            print(f"{l['holder']:<10} {l['path']:<40} until {time.strftime('%H:%M', time.localtime(l['expires']))}  {l['why']}")
+        if not r.get("leases"):
+            print("no files are claimed")
+
+    elif a.cmd == "board":
+        r = call(url, "/api/stats")
+        if not r.get("ok"):
+            fail(r)
+        tk = r["tickets"]
+        print("  ".join(f"{k}:{v}" for k, v in sorted(tk["by_stage"].items())) or "board is empty")
+        unread = r["messages"]["unread"]
+        if unread:
+            print("unread: " + "  ".join(f"{k}:{v}" for k, v in unread.items()))
+        for t in tk["items"]:
+            if t["stage"] in ("review", "needs_you", "working", "queued", "failed") and not t.get("operator_action"):
+                mark = " ⚠ STUCK" if t["id"] in tk.get("stuck", []) else ""
+                last = (t["tail"] or [""])[-1]
+                print(f"[{t['stage']}] {t['id']} · {t['worker']} · {t['title']} · {age(t['updated'])} ago{mark}\n    {last}")
+
+    elif a.cmd in ("log", "flow"):
+        verbs = {"ask": "asks", "note": "tells", "receipt": "acks", "room": "says in", "dispatch": "dispatches to",
+                 "claim": "picks up (from)", "progress": "·", "working": "works on", "review": "hands back to",
+                 "failed": "FAILED, reports to", "accept": "accepts (owner)", "reject": "sends back to",
+                 "redo": "dispatches the next attempt to", "reserve": "claims files", "release": "releases files", "done": "done", "needs_you": "needs a decision from", "queued": "queued"}
+
+        def show(e):
+            arrow = f"{verbs.get(e['type'], e['type'])} {e['target']}".rstrip()
+            ref = f" [{e['ref']}]" if e["ref"] and not e["ref"].isdigit() else ""
+            print(f"{time.strftime('%H:%M:%S', time.localtime(e['ts']))}  {e['actor']:<10} {arrow:<28}{ref}  {e['text']}", flush=True)
+
+        if a.cmd == "flow":
+            r = call(url, "/api/events", params={"ref": a.ticket})
+            for e in r.get("events", []):
+                show(e)
+            if not r.get("events"):
+                print("nothing recorded for " + a.ticket)
+            return
+        r = call(url, "/api/events", params={"limit": a.n})
+        last = 0
+        for e in r.get("events", []):
+            show(e); last = e["id"]
+        while a.follow:
+            time.sleep(2)
+            try:
+                r = call(url, "/api/events", params={"since": last})
+            except Exception:
+                continue
+            for e in r.get("events", []):
+                show(e); last = e["id"]
+
+    elif a.cmd == "task":
+        old = call(url, "/api/state")
+        prev = next((t for t in old.get("tickets", []) if t["id"] == a.id), None)
+        tail = (prev["tail"] if prev else []) + ([time.strftime("%H:%M ") + a.note] if a.note else [])
+        r = call(url, "/api/tickets", [{"id": a.id, "worker": me, "owner": me, "title": a.title, "stage": a.stage,
+                                        "steps": len(tail), "tail": tail[-8:],
+                                        "created": prev["created"] if prev else time.time()}])
+        print("board updated") if r.get("ok") else fail(r)
+
+    elif a.cmd == "redo":
+        r = call(url, "/api/redo", {"me": me, "ticket": a.ticket, "note": text_arg(a.note), "worker": a.worker})
+        print(f"sent back and queued job {r['job']} as the next attempt") if r.get("ok") else fail(r)
+
+    elif a.cmd in ("accept", "reject"):
+        body = {"ids": a.tickets, "action": "confirm"} if a.cmd == "accept" else {"ids": [a.ticket], "action": "reject", "note": a.reason}
+        body["by"] = me
+        r = call(url, "/api/ticket_action", body)
+        print(f"{a.cmd}ed {r['n']} ticket(s); owner notified") if r.get("ok") else fail(r)
+
+
+if __name__ == "__main__":
+    main()

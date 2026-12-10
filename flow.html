@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>协作群</title>
+<style>
+:root{
+  --page:#e7e5df; --bg:#f3f2ee; --bar:#fbfaf8; --line:#e1ded6; --ink:#1c1d20; --sub:#8a8c93;
+  --bubble:#ffffff; --mine:#2b63f0; --mineInk:#ffffff; --chip:#f0eee8; --chipInk:#2a2c31;
+  --run:#2b63f0; --ok:#1c9a5f; --bad:#d24545; --warn:#c2850f; --rev:#7450d1; --wait:#9a9ca3;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --page:#0c0d0f; --bg:#141518; --bar:#191b1f; --line:#292b31; --ink:#e8e9ed; --sub:#8b8f9a;
+    --bubble:#23262c; --mine:#2b63f0; --mineInk:#ffffff; --chip:#2e323a; --chipInk:#e8e9ed;
+    --run:#6ea4ff; --ok:#4cc38a; --bad:#ff7070; --warn:#f0b24a; --rev:#b493ff; --wait:#8b8f9a;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--page);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.app{height:100dvh;max-width:780px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);border-inline:1px solid var(--line)}
+
+/* ---- top ---- */
+.top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bar);border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:17px;font-weight:650;letter-spacing:.01em}
+.top .sub{font-size:12px;color:var(--sub);margin-top:1px}
+.top .grow{flex:1;min-width:0}
+.faces{display:flex}
+.face{position:relative;width:28px;height:28px;border-radius:9px;margin-left:-6px;border:2px solid var(--bar);color:#fff;font-size:12px;font-weight:650;display:grid;place-items:center}
+.face.busy::after{content:"";position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--bar)}
+.tbtn{font-size:13px;color:var(--sub);padding:6px 10px;border-radius:8px;border:1px solid var(--line);white-space:nowrap;text-decoration:none}
+.tbtn:hover{color:var(--ink)}
+.tbtn.on{color:var(--mineInk);background:var(--mine);border-color:var(--mine)}
+
+/* ---- what is being worked on, one line ---- */
+.now{display:flex;align-items:center;gap:8px;padding:8px 16px;background:var(--bar);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.now::-webkit-scrollbar{display:none}
+.now .lbl{font-size:12px;color:var(--sub);flex:none}
+.now .idle{font-size:13px;color:var(--sub)}
+.now .more{font-size:12px;color:var(--sub);margin-left:auto;flex:none;padding:3px 0 3px 12px}
+.now .more:hover{color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:2px 9px 2px 8px;border-radius:7px;background:var(--chip);color:var(--chipInk);font-size:13.5px;font-weight:550;vertical-align:baseline;white-space:nowrap}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--s,var(--wait));flex:none}
+.chip span{font-weight:400;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
+.chip.big{padding:5px 11px 5px 10px;border-radius:9px;font-size:13px;flex:none;max-width:420px}
+.chip.big b{font-weight:600}
+.chip:hover{filter:brightness(.96)}
+.s-wait{--s:var(--wait)} .s-run{--s:var(--run)} .s-rev{--s:var(--rev)} .s-bad{--s:var(--bad)} .s-back{--s:var(--warn)} .s-ask{--s:var(--warn)} .s-ok{--s:var(--ok)}
+.s-run i{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.only{display:flex;align-items:center;gap:10px;padding:7px 16px;font-size:13px;color:var(--sub);background:var(--chip);border-bottom:1px solid var(--line)}
+.only b{color:var(--ink);font-weight:600}
+.only button{margin-left:auto;color:var(--run);font-size:13px;flex:none}
+
+/* ---- the chat ---- */
+.chatwrap{flex:1;min-height:0;position:relative}
+.chat{height:100%;overflow-y:auto;padding:14px 16px 18px;overscroll-behavior:contain}
+.sys{text-align:center;margin:14px 0 8px;font-size:12px;color:var(--sub)}
+.row{display:flex;gap:10px;margin-top:14px;align-items:flex-start}
+.row.cont{margin-top:4px}
+.av img,.face img{width:100%;height:100%;border-radius:inherit;object-fit:cover;display:block}
+.av,.face{overflow:hidden}
+.av{width:36px;height:36px;border-radius:11px;flex:none;color:#fff;font-weight:650;font-size:15px;display:grid;place-items:center}
+.row.cont .av{visibility:hidden;height:0}
+.col{min-width:0;max-width:min(78%,560px);display:flex;flex-direction:column;align-items:flex-start}
+.meta{display:flex;align-items:baseline;gap:7px;font-size:12px;color:var(--sub);margin:0 2px 3px}
+.meta b{font-weight:600;color:var(--ink);opacity:.82}
+.meta .tag{padding:0 6px;border-radius:5px;background:var(--chip);font-size:11px}
+.row.cont .meta{display:none}
+.bub{background:var(--bubble);border-radius:4px 14px 14px 14px;padding:8px 12px;word-break:break-word;overflow-wrap:anywhere;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.row.cont .bub{border-radius:14px}
+.row.me{flex-direction:row-reverse}
+.row.me .av{display:none}
+.row.me .col{align-items:flex-end}
+.row.me .meta b{display:none}
+.row.me .bub{background:var(--mine);color:var(--mineInk);border-radius:14px 4px 14px 14px}
+.row.me.cont .bub{border-radius:14px}
+.row.me .bub .at{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.row.me .chip{background:rgba(255,255,255,.2);color:#fff}
+.at{color:var(--run);font-weight:550}
+.okm{color:var(--ok);font-weight:700;margin-right:2px}
+.badm{color:var(--bad);font-weight:700;margin-right:2px}
+.prog{display:flex;align-items:center;gap:7px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:13px;color:var(--sub);text-align:left;width:100%}
+.prog em{font-style:normal;opacity:.7;margin-left:auto;padding-left:10px;white-space:nowrap}
+.prog.live{color:var(--ink)}
+.spin{width:11px;height:11px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--run);animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.wait{display:inline-flex;align-items:center;gap:6px;color:var(--sub)}
+.dots{display:inline-flex;gap:3px;font-style:normal}
+.dots b{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35;animation:dot 1.2s infinite}
+.dots b:nth-child(2){animation-delay:.2s} .dots b:nth-child(3){animation-delay:.4s}
+.dots.slow b{animation-duration:2.4s}
+@keyframes dot{30%{opacity:1;transform:translateY(-2px)}}
+.steps{margin:6px 0 0;padding:0 0 0 18px;font-size:13px;color:var(--sub)}
+.steps li{margin:1px 0}
+.under{font-size:12px;color:var(--sub);margin:4px 2px 0;display:flex;gap:8px;align-items:center}
+.under.need{color:var(--warn);font-weight:550}
+.under button{color:var(--run);font-weight:550}
+.row.in,.sys.in{animation:in .22s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--sub);padding:32px;font-size:14px;line-height:1.8}
+.newpill{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--mine);color:var(--mineInk);font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+
+/* ---- say something ---- */
+.say{background:var(--bar);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.replying{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--sub);margin:0 2px 8px;padding-left:8px;border-left:3px solid var(--warn)}
+.replying span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.replying button{margin-left:auto;font-size:15px;padding:0 4px}
+.line{display:flex;gap:8px;align-items:flex-end}
+.say select{font:inherit;font-size:13px;color:var(--ink);background:var(--chip);border:0;border-radius:10px;padding:0 8px;max-width:132px;height:40px}
+.say textarea{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bubble);border:1px solid var(--line);border-radius:12px;padding:8px 12px;resize:none;height:40px;max-height:132px;outline:none}
+.say textarea:focus{border-color:var(--mine)}
+.say .send{height:40px;padding:0 16px;border-radius:12px;background:var(--mine);color:var(--mineInk);font-weight:600;flex:none}
+.say .send:disabled{opacity:.45;cursor:default}
+.tip{font-size:12.5px;color:var(--bad);margin:8px 2px 0}
+@media (max-width:520px){ .faces{display:none} .col{max-width:84%} }
+.embed .app{max-width:none;border:0} .embed .top .tbtn[href]{display:none}
+/* inside the desktop app the chat sits next to the canvas: same dark surface, one centred column, the same floating composer */
+html.embed{
+  --page:#0a0b0d; --bg:#0a0b0d; --bar:transparent; --line:rgba(255,255,255,.07); --ink:#eceef2; --sub:#9195a0;
+  --bubble:#16181c; --mine:rgba(143,180,255,.17); --mineInk:#eceef2; --chip:rgba(255,255,255,.07); --chipInk:#eceef2;
+  --run:#8fb4ff; --ok:#5fd3a2; --bad:#ff7b7b; --warn:#f2b85c; --rev:#b79bff; --wait:#5c606a; color-scheme:dark;
+}
+.embed body{font-size:14.5px}
+.embed .top{padding:10px 28px 6px;border:0;gap:10px}
+.embed .top h1{display:none}
+.embed .top .sub{font-size:12.5px;margin:0}
+.embed .face{width:24px;height:24px;border-radius:8px;border-color:var(--bg)}
+.embed .tbtn{border-color:var(--line);border-radius:9px;padding:5px 11px;font-size:12.5px}
+.embed .now{padding:4px 24px 10px;border:0}
+.embed .now.quiet{display:none}
+.embed .only{margin:0 24px;border:1px solid var(--line);border-radius:10px}
+.embed .chat{padding:8px 28px 120px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.1) transparent}
+.embed .sys{font-size:11.5px;color:var(--wait);margin:22px 0 10px;letter-spacing:.02em}
+.embed .row{gap:11px;margin-top:16px}
+.embed .row.cont{margin-top:3px}
+.embed .av{width:34px;height:34px;border-radius:11px}
+.embed .col{max-width:min(72%,820px)}
+.embed .meta{margin:0 2px 4px;gap:8px}
+.embed .meta b{opacity:1;font-size:12.5px}
+.embed .meta .tag{background:none;padding:0;font-size:11.5px;color:var(--wait)}
+.embed .meta .tag::before{content:"· "}
+.embed .bub{border:1px solid var(--line);box-shadow:none;padding:9px 13px;border-radius:5px 15px 15px 15px;line-height:1.55}
+.embed .row.cont .bub{border-radius:15px}
+.embed .row.me .bub{border-color:rgba(143,180,255,.22);border-radius:15px 5px 15px 15px}
+.embed .row.me.cont .bub{border-radius:15px}
+.embed .row.me .bub .at{color:var(--run);text-decoration:none}
+.embed .row.me .chip{background:rgba(255,255,255,.1);color:var(--ink)}
+.embed .prog{border-top-color:var(--line)}
+.embed .empty{font-size:13.5px}
+.embed .newpill{bottom:108px;background:#22252b;color:var(--ink);border:1px solid rgba(255,255,255,.13);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.embed .chatwrap::after{content:"";position:absolute;left:0;right:0;bottom:0;height:110px;background:linear-gradient(transparent,var(--bg) 62%);pointer-events:none}
+.embed .say{position:absolute;left:0;right:0;bottom:0;background:none;border:0;padding:0 28px 22px;z-index:2;pointer-events:none}
+.embed .say>*{pointer-events:auto}
+.embed .app{position:relative}
+.embed .line{background:rgba(24,26,31,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.13);border-radius:18px;padding:9px 9px 9px 8px;gap:6px;box-shadow:0 18px 50px rgba(0,0,0,.45);transition:border-color .15s}
+.embed .line:focus-within{border-color:rgba(143,180,255,.5)}
+.embed .say select{background:none;height:36px;border-radius:10px;font-size:13px;font-weight:600;padding:0 6px;max-width:150px;color:var(--ink);cursor:pointer}
+.embed .say select:hover{background:rgba(255,255,255,.06)}
+.embed .say textarea{background:none;border:0;height:36px;padding:7px 4px;border-radius:0;font-size:14.5px}
+.embed .say textarea::placeholder{color:var(--wait)}
+.embed .say .send{width:36px;height:36px;padding:0;border-radius:11px;background:var(--ink);color:#0d0f12;display:grid;place-items:center}
+.embed .say .send span{display:none} .say .send svg{display:none} .embed .say .send svg{display:block}
+.embed .replying{background:rgba(24,26,31,.92);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:10px;padding:6px 10px;margin-bottom:8px}
+.embed .tip{text-align:center}
+@media (prefers-reduced-motion:reduce){ .row.in,.sys.in,.s-run i{animation:none} }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="grow">
+      <h1>协作群</h1>
+      <div class="sub" id="sub">连接中…</div>
+    </div>
+    <div class="faces" id="faces"></div>
+    <button class="tbtn" id="replay" title="把最近这一段从头放一遍" hidden>回放</button>
+    <a class="tbtn" href="canvas">画布</a>
+    <a class="tbtn" href="dashboard">统计</a>
+  </div>
+  <div class="now" id="now"><span class="lbl">在办</span><span class="idle">…</span></div>
+  <div class="only" id="only" hidden></div>
+  <div class="chatwrap">
+    <div class="chat" id="chat"></div>
+    <div class="empty" id="empty" hidden>群里还没人说话。<br>助手连上信箱以后，他们说的话、派出去的活、干到哪一步，都会出现在这里。</div>
+    <button class="newpill" id="newpill" hidden>↓ 有新消息</button>
+  </div>
+  <div class="say" id="say" hidden>
+    <div class="replying" id="replying" hidden></div>
+    <div class="line">
+      <select id="to" title="发给谁"></select>
+      <textarea id="inp" rows="1" placeholder="说点什么…"></textarea>
+      <button class="send" id="send" title="发送（回车）"><span>发送</span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+</div>
+
+<script>
+if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");
+/* ============ helpers ============ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const txt = s => esc(String(s ?? "").trim()).replace(/\n/g, "<br>");
+const cap = n => { n = String(n || ""); return n.startsWith("#") ? n : n.slice(0, 1).toUpperCase() + n.slice(1); };
+const clean = s => String(s || "").replace(/^\[[^\]]+\]\s*/, "").replace(/（第 \d+ 版）$/, "");
+const hm = ts => new Date(ts * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit", hour12: false});
+const ago = s => s < 8 ? "刚刚" : s < 60 ? Math.floor(s) + " 秒前" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : Math.floor(s / 86400) + " 天前";
+const NOISE = /^(running in |picked up by |finished in |exit code )/;
+const TALK = new Set(["ask", "note", "room", "receipt"]);
+const PALETTE = ["#3b82f6", "#e8618c", "#17a673", "#e0912b", "#8b5cf6", "#0ea5b7", "#ef6c3d"];
+
+/* ============ state ============ */
+let D = null, EV = [];
+const TITLE = new Map();      // task -> its name
+const T = new Map();          // task -> where it stands, as of the events shown
+let focus = "";               // show only this task
+const openSteps = new Set();  // work bubbles whose steps are unfolded
+let showDone = false, replyTo = null, rp = null, rpTimer = 0, first = true, tipTimer = 0;
+
+const me = () => D ? D.operator : "";
+const face = n => { const all = [D.operator, ...(D.agents || []), ...(D.workers || [])], i = all.indexOf(n); return i < 0 ? esc(cap(n).slice(0, 1)) : `<img src="assets/avatar-${i ? (i - 1) % 5 + 1 : 0}.png" alt="" onerror="this.replaceWith('${esc(cap(n).slice(0, 1))}')">`; };
+const color = n => { if (n === me()) return "#3a3f4a"; const all = [...(D.agents || []), ...(D.workers || [])]; let i = all.indexOf(n);
+  if (i < 0) i = [...String(n)].reduce((a, c) => a + c.charCodeAt(0), 0); return PALETTE[i % PALETTE.length]; };
+const at = n => n ? `<span class="at">@${esc(cap(n))}</span>` : "";
+const taskKey = e => (!e.ref || /^\d+$/.test(e.ref) || TALK.has(e.type)) ? "" : (e.root || e.ref);
+const chipMark = k => k ? `{{chip:${k}}}` : "";
+
+/* ============ where each task stands ============ */
+function reduce(e) {
+  const k = taskKey(e);
+  if (!k) return;
+  let t = T.get(k);
+  if (!t) { t = {root: k, title: TITLE.get(k) || clean(e.text) || k, owner: e.actor, holder: e.actor, status: "wait", prog: "", tries: 0}; T.set(k, t); }
+  t.last = e.ts;
+  const x = NOISE.test(e.text || "") ? "" : clean(e.text);
+  switch (e.type) {
+    case "dispatch": case "redo": t.tries++; if (t.tries === 1) t.owner = e.actor; t.holder = e.target; t.status = "wait"; t.prog = ""; break;
+    case "queued": t.holder = e.actor; t.status = "wait"; break;
+    case "claim": t.holder = e.actor; t.status = "run"; t.prog = ""; break;
+    case "working": case "progress": t.holder = e.actor; t.status = "run"; if (x && x !== t.title) t.prog = x; break;
+    case "review": t.holder = e.target || t.owner; t.status = "rev"; break;
+    case "failed": t.holder = e.target || t.owner; t.status = "bad"; break;
+    case "reject": t.holder = e.target || e.actor; t.status = "back"; break;
+    case "needs_you": t.holder = e.target || me(); t.status = "ask"; break;
+    case "accept": case "done": t.status = "ok"; t.holder = ""; break;
+  }
+}
+function line(t) {
+  const h = t.holder === me() ? "你" : cap(t.holder);
+  switch (t.status) {
+    case "wait": return `等 ${h} 接`;
+    case "run": return `${h} 在做` + (t.prog ? `：${t.prog}` : "");
+    case "rev": return `等 ${h} 检查`;
+    case "bad": return `没做成，等 ${h} 决定`;
+    case "back": return `打回了，等 ${h} 重派`;
+    case "ask": return `等 ${h} 拍板`;
+    default: return "办完了";
+  }
+}
+const chip = (k, big) => { const t = T.get(k); if (!t) return "";
+  return `<button class="chip ${big ? "big " : ""}s-${t.status}" data-task="${esc(k)}" title="只看这件事"><i></i>${big ? `<b>${esc(t.title)}</b><span>${esc(line(t))}</span>` : esc(t.title)}</button>`; };
+
+/* ============ the log, turned into chat messages ============ */
+const only = e => e.target === me() ? "只给你" : `只给 ${cap(e.target)}`;
+function build(evs) {
+  T.clear();
+  const rows = [], att = new Map();
+  const asks = new Map(rp ? [] : (D.open_asks || []).map(a => [String(a.id), a]));
+  const push = (e, o) => { const m = Object.assign({k: "m" + e.id, ts: e.ts, who: e.actor, task: "", tag: "", html: "", under: ""}, o); rows.push(m); return m; };
+  const shut = e => { const m = att.get(e.ref); if (m) m.live = false; return m; };
+  const owed = e => {
+    const a = asks.get(String(e.ref));
+    if (!a) return "";
+    const room = (e.target || "").startsWith("#") ? ((D.rooms || {})[e.target.slice(1)] || []) : null;
+    const mine = e.actor !== me() && (e.target === me() || room && room.includes(me()));
+    return mine ? `<div class="under need">等你回 <button data-reply="${esc(e.ref)}">回复</button></div>` : `<div class="under">还没人回</div>`;
+  };
+  for (const e of evs) {
+    reduce(e);
+    const k = taskKey(e), c = chipMark(k), x = NOISE.test(e.text || "") ? "" : clean(e.text), ttl = k && T.get(k) ? T.get(k).title : "";
+    switch (e.type) {
+      case "room":
+        push(e, {tag: e.target && e.target !== "#all" ? e.target : "", html: txt(e.body || e.text), under: owed(e)}); break;
+      case "ask": case "note":
+        push(e, {tag: only(e), html: txt(e.body || e.text), under: owed(e)}); break;
+      case "receipt":
+        push(e, {tag: only(e), html: "收到"}); break;
+      case "dispatch":
+        push(e, {task: k, html: `${at(e.target)} 这个交给你 ${c}`}); break;
+      case "redo": {
+        const last = rows[rows.length - 1];
+        if (last && last.rej && last.who === e.actor && last.task === k)
+          last.html = `${c} 这版不行，${at(e.target)} 重做一版${last.why ? "：" + esc(last.why) : ""}`;
+        else push(e, {task: k, html: `${at(e.target)} 重做一版 ${c}`});
+        break; }
+      case "queued":
+        push(e, {task: k, html: `记一件事 ${c}`}); break;
+      case "claim": case "working": case "progress": {
+        let m = att.get(e.ref);
+        if (!m) { m = push(e, {task: k, work: true, steps: [], live: true, claimed: e.type === "claim", again: T.get(k).tries > 1}); att.set(e.ref, m); }
+        if (e.type !== "claim" && x && x !== ttl) m.steps.push(x);
+        break; }
+      case "review":
+        shut(e); push(e, {task: k, html: e.target ? `${at(e.target)} ${c} 做完了，你看一下` : `${c} 做完了，等检查`}); break;
+      case "failed": {
+        const m = shut(e), why = m && m.steps.length ? m.steps[m.steps.length - 1] : x;
+        push(e, {task: k, html: `<span class="badm">✕</span> ${at(e.target)} ${c} 没做成${why ? "：" + esc(why) : ""}`}); break; }
+      case "reject":
+        shut(e); push(e, {task: k, rej: true, why: x, html: `${c} 这版不行${x ? "：" + esc(x) : ""}`}); break;
+      case "accept":
+        shut(e); push(e, {task: k, html: `<span class="okm">✓</span> ${c} 可以，收下了`}); break;
+      case "done":
+        shut(e); push(e, {task: k, html: `<span class="okm">✓</span> ${c} 办完了`}); break;
+      case "again":
+        shut(e); push(e, {task: k, html: `${c} 改完了，发去再审一轮`}); break;
+      case "needs_you":
+        shut(e); push(e, {task: k, html: `${at(e.target || me())} ${c} 得你拍板${x && x !== ttl ? "：" + esc(x) : ""}`}); break;
+      case "reserve": rows.push({k: "s" + e.id, ts: e.ts, sys: true, task: k, html: `${esc(cap(e.actor))} 占住了文件 ${esc(x)}`}); break;
+      case "release": rows.push({k: "s" + e.id, ts: e.ts, sys: true, task: k, html: `${esc(cap(e.actor))} 放开了文件 ${esc(x)}`}); break;
+    }
+  }
+  for (const m of rows) {
+    if (m.work) {
+      const n = m.steps.length, open = openSteps.has(m.k);
+      m.html = `${m.claimed ? (m.again ? "收到，重做" : "收到，开始做") : "我在做"} ${chipMark(m.task)}`;
+      if (m.live) m.html += `<button class="prog live" data-steps="${m.k}"><i class="spin"></i><span>${esc(n ? m.steps[n - 1] : "刚开始")}</span>${n > 1 ? `<em>第 ${n} 步 ${open ? "▴" : "▾"}</em>` : ""}</button>`;
+      else if (n) m.html += `<button class="prog" data-steps="${m.k}"><span>做了 ${n} 步</span><em>${open ? "收起 ▴" : "看看 ▾"}</em></button>`;
+      if (open && n && (n > 1 || !m.live)) m.html += `<ol class="steps">${m.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`;
+    }
+    m.html = m.html.replace(/\{\{chip:([^}]+)\}\}/g, (_, k) => chip(k));
+  }
+  if (!rp) rows.push(...waiting(evs, rows));
+  return rows;
+}
+
+/* after you @ someone (or message them privately) and they have not answered yet, show them "typing" at the bottom:
+   not opened yet → "收到了，还没看"; opened → three moving dots "在想"; opened long ago with no answer → say so plainly */
+function waiting(evs, rows) {
+  const helpers = new Set([...(D.agents || []), ...(D.workers || [])].filter(n => n !== me()));
+  const pend = new Map();
+  for (const e of evs) {
+    if (!["room", "ask", "note"].includes(e.type)) continue;
+    if (e.actor === me()) {
+      const to = new Set();
+      if (e.target && !e.target.startsWith("#") && helpers.has(e.target)) to.add(e.target);
+      for (const m of (e.body || e.text || "").matchAll(/@([A-Za-z][\w-]*)/g)) { const n = m[1].toLowerCase(); if (helpers.has(n)) to.add(n); }
+      for (const n of to) pend.set(n, e);
+    } else if (pend.has(e.actor)) pend.delete(e.actor);
+  }
+  for (const m of rows) if (pend.has(m.who) && m.ts > pend.get(m.who).ts) pend.delete(m.who);
+  const out = [];
+  for (const [n, e] of pend) {
+    const age = D.now - e.ts;
+    if (age > 6 * 3600) continue;
+    const html = !e.read ? `<span class="wait">还没看到<i class="dots slow"><b></b><b></b><b></b></i></span>`
+      : age < 1800 ? `<span class="wait">在想<i class="dots"><b></b><b></b><b></b></i></span>`
+      : `<span class="wait">看过了，还没回 · 已经 ${age < 3600 ? Math.floor(age / 60) + " 分钟" : Math.floor(age / 3600) + " 小时"}</span>`;
+    out.push({k: "w-" + n + "-" + e.id, ts: D.now, who: n, task: "", tag: "", html, under: "", typing: true});
+  }
+  return out;
+}
+
+function sepLabel(ts) {
+  const d = new Date(ts * 1000), n = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 864e5);
+  return (diff === 0 ? "" : diff === 1 ? "昨天 " : `${d.getMonth() + 1}月${d.getDate()}日 `) + hm(ts);
+}
+
+/* ============ drawing ============ */
+function render() {
+  if (!D) return;
+  const evs = rp ? EV.slice(0, rp.i + 1) : EV;
+  let rows = build(evs);
+  if (focus && !T.has(focus)) focus = "";
+  if (focus) rows = rows.filter(m => m.task === focus);
+
+  const out = [];
+  let p = null;
+  for (const m of rows) {
+    if (!m.typing && (!p || m.ts - p.ts > 300 || new Date(m.ts * 1000).getDate() !== new Date(p.ts * 1000).getDate())) { out.push({k: "t" + m.k, cls: "sys", html: sepLabel(m.ts)}); p = null; }
+    if (m.sys) out.push({k: m.k, cls: "sys", html: m.html});
+    else {
+      const cont = p && !p.sys && p.who === m.who && p.tag === m.tag && m.ts - p.ts < 120;
+      out.push({k: m.k, cls: "row" + (m.who === me() ? " me" : "") + (cont ? " cont" : ""),
+        html: `<div class="av" style="background:${color(m.who)}">${face(m.who)}</div><div class="col">` +
+              `<div class="meta"><b>${esc(cap(m.who))}</b>${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ""}${m.typing ? "" : `<span>${hm(m.ts)}</span>`}</div>` +
+              `<div class="bub">${m.html}</div>${m.under}</div>`});
+    }
+    p = m;
+  }
+
+  const box = $("chat"), stick = first || rp || box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+  const have = new Map([...box.children].map(n => [n.dataset.k, n]));
+  let prev = null, added = 0;
+  for (const r of out) {
+    let n = have.get(r.k);
+    if (!n) { n = document.createElement("div"); n.dataset.k = r.k; n.className = r.cls + (first ? "" : " in"); n.innerHTML = r.html; n._h = r.html; n._c = r.cls; added++; }
+    else { have.delete(r.k); if (n._h !== r.html) { n.innerHTML = r.html; n._h = r.html; } if (n._c !== r.cls) { n.className = r.cls; n._c = r.cls; } }
+    const want = prev ? prev.nextSibling : box.firstChild;
+    if (want !== n) box.insertBefore(n, want);
+    prev = n;
+  }
+  for (const n of have.values()) n.remove();
+  $("empty").hidden = out.length > 0 || !!rp;
+  if (stick) { box.scrollTop = box.scrollHeight; $("newpill").hidden = true; }
+  else if (added) $("newpill").hidden = false;
+
+  /* top */
+  const busy = new Set([...T.values()].filter(t => t.status === "run").map(t => t.holder));
+  const people = [...(D.agents || []), ...(D.workers || [])];
+  $("faces").innerHTML = people.slice(0, 7).map(n => `<div class="face${busy.has(n) ? " busy" : ""}" style="background:${color(n)}" title="${esc(cap(n))}${busy.has(n) ? " · 正在干活" : ""}">${face(n)}</div>`).join("");
+  const lastTs = EV.length ? EV[EV.length - 1].ts : 0;
+  $("sub").textContent = rp ? "回放中 · 点「停」回到现在"
+    : `${people.length + 1} 人` + (lastTs ? ` · 最后一条 ${ago(Math.max(0, D.now - lastTs))}` : "");
+  $("replay").textContent = rp ? "停" : "回放";
+  $("replay").classList.toggle("on", !!rp);
+  $("replay").hidden = EV.length < 2;
+
+  /* what is being worked on */
+  const all = [...T.values()], open = all.filter(t => t.status !== "ok"), done = all.filter(t => t.status === "ok");
+  $("now").classList.toggle("quiet", !open.length && !showDone);
+  $("now").innerHTML = `<span class="lbl">在办</span>` +
+    (open.length ? open.map(t => chip(t.root, true)).join("") : `<span class="idle">现在没有在办的事</span>`) +
+    (showDone ? done.slice(-12).reverse().map(t => chip(t.root, true)).join("") : "") +
+    (done.length ? `<button class="more" id="doneBtn">${showDone ? "收起" : `已办完 ${done.length} 件`}</button>` : "");
+  const f = focus && T.get(focus);
+  $("only").hidden = !f;
+  if (f) $("only").innerHTML = `<span>只看 <b>${esc(f.title)}</b> 这件事 · ${esc(line(f))}</span><button id="allBtn">看全部</button>`;
+
+  /* say something */
+  const rooms = Object.keys(D.rooms || {}).filter(r => (D.rooms[r] || []).includes(me()));
+  const opts = rooms.map(r => `<option value="${esc(r)}">发到 #${esc(r)}</option>`).join("") +
+               (D.agents || []).filter(a => a !== me()).map(a => `<option value="${esc(a)}">只给 ${esc(cap(a))}</option>`).join("");
+  if ($("to")._h !== opts) { const v = $("to").value; $("to").innerHTML = opts; $("to")._h = opts; if (v) $("to").value = v; }
+  $("say").hidden = !opts;
+  $("to").hidden = !!replyTo;
+  $("replying").hidden = !replyTo;
+  if (replyTo) $("replying").innerHTML = `<span>回复 ${esc(cap(replyTo.from))}：${esc(replyTo.text)}</span><button id="noReply" title="不回了">×</button>`;
+  first = false;
+}
+
+/* ============ replay: watch the last stretch happen again ============ */
+function burst() {
+  let i = EV.length - 1;
+  while (i > 0 && EV[i].ts - EV[i - 1].ts < 600 && EV.length - i < 200) i--;
+  return i;
+}
+function stopReplay() { clearTimeout(rpTimer); rp = null; render(); }
+function tickReplay() {
+  if (!rp) return;
+  if (rp.i >= EV.length - 1) { stopReplay(); return; }
+  rp.i++; render();
+  const nx = EV[rp.i + 1];
+  rpTimer = setTimeout(tickReplay, !nx ? 600 : TALK.has(nx.type) ? 1100 : (nx.type === "progress" || nx.type === "claim") ? 420 : 850);
+}
+$("replay").onclick = () => { if (rp) return stopReplay(); focus = ""; rp = {i: burst() - 1}; render(); rpTimer = setTimeout(tickReplay, 500); };
+
+/* ============ clicks ============ */
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.task) { focus = focus === b.dataset.task ? "" : b.dataset.task; first = true; render(); }
+  else if (b.dataset.steps) { const k = b.dataset.steps; openSteps.has(k) ? openSteps.delete(k) : openSteps.add(k); render(); }
+  else if (b.dataset.reply) { const a = (D.open_asks || []).find(a => String(a.id) === b.dataset.reply);
+    if (a) { replyTo = {id: a.id, from: a.from, to: a.to.startsWith("#") ? a.to.slice(1) : a.from, text: a.text}; render(); $("inp").focus(); } }
+  else if (b.id === "doneBtn") { showDone = !showDone; render(); }
+  else if (b.id === "allBtn") { focus = ""; first = true; render(); }
+  else if (b.id === "noReply") { replyTo = null; render(); }
+  else if (b.id === "newpill") { const box = $("chat"); box.scrollTop = box.scrollHeight; b.hidden = true; }
+});
+$("chat").addEventListener("scroll", () => { const box = $("chat"); if (box.scrollHeight - box.scrollTop - box.clientHeight < 90) $("newpill").hidden = true; });
+
+/* ============ saying something ============ */
+function tip(s) { $("tip").textContent = s; $("tip").hidden = false; clearTimeout(tipTimer); tipTimer = setTimeout(() => $("tip").hidden = true, 6000); }
+function grow() { const ta = $("inp"); ta.style.height = "40px"; ta.style.height = Math.min(132, ta.scrollHeight + 2) + "px"; }
+async function send() {
+  const ta = $("inp"), body = ta.value.trim();
+  if (!body || !D) return;
+  const to = replyTo ? replyTo.to : $("to").value;
+  $("send").disabled = true;
+  try {
+    const r = await fetch("api/send", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({sender: me(), to, body, kind: /[?？]\s*$/.test(body) ? "ask" : "note", reply_to: replyTo ? replyTo.id : null})});
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || "服务器没收下");
+    ta.value = ""; grow(); replyTo = null; $("tip").hidden = true;
+    if (rp) stopReplay();
+    const box = $("chat"); box.scrollTop = box.scrollHeight;
+    await load();
+  } catch (e) { tip("没发出去：" + e.message); }
+  $("send").disabled = false;
+}
+$("send").onclick = send;
+$("inp").addEventListener("input", grow);
+$("inp").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
+
+/* ============ data ============ */
+async function load() {
+  try {
+    const [s, l] = await Promise.all([fetch("api/stats").then(r => r.json()), fetch("api/events?limit=500").then(r => r.json())]);
+    if (!s.ok || !l.ok) return;
+    D = s; EV = l.events || [];
+    TITLE.clear();
+    for (const [k, v] of Object.entries(l.labels || {})) if (k[0] === "t" && v.title) TITLE.set(k.slice(1), v.title);     // a name the person gave it wins
+    for (const e of EV) { const k = taskKey(e); if (k && (e.type === "dispatch" || e.type === "queued" || e.type === "claim") && !TITLE.has(k)) TITLE.set(k, clean(e.text)); }
+    if (!rp) render();
+  } catch (e) { $("sub").textContent = "连不上信箱，正在重试…"; }
+}
+load();
+setInterval(load, 2000);
+</script>
+</body>
+</html>

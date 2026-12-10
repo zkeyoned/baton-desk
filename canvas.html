@@ -1,0 +1,1710 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>协作台</title>
+<style>
+:root{
+  --bg:#0a0b0d; --side:#101114; --card:#16181c; --card2:#1c1f24; --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.13);
+  --ink:#eceef2; --sub:#9195a0; --mute:#5c606a; --acc:#8fb4ff; --ok:#5fd3a2; --bad:#ff7b7b; --warn:#f2b85c; --rev:#b79bff;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea,select{font:inherit;color:inherit}
+::selection{background:rgba(143,180,255,.35)}
+.app{display:flex;height:100vh}
+
+/* ---------- splash ---------- */
+#splash{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;transition:opacity .6s ease,visibility .6s}
+#splash.gone{opacity:0;visibility:hidden}
+#splash .in{display:flex;flex-direction:column;align-items:center;gap:22px;transform:translateY(-4vh)}
+#splash canvas{width:220px;height:220px}
+#splash h1{margin:0;font-size:22px;font-weight:650;letter-spacing:.12em}
+#splash .track{width:320px;height:4px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}
+#splash .fill{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#8fb4ff,#c9d8ff);transition:width .5s var(--ease)}
+#splash p{margin:0;color:var(--sub);font-size:14px;letter-spacing:.04em;min-height:21px}
+
+/* ---------- sidebar ---------- */
+.side{width:268px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.drag{height:14px;-webkit-app-region:drag;flex:none}
+.electron .drag{height:44px}
+.electron .bar{-webkit-app-region:drag}.electron .bar button,.electron .bar .tools,.electron .bar .zoomer{-webkit-app-region:no-drag}
+.brand{display:flex;align-items:center;gap:11px;padding:6px 18px 14px}
+.logo{width:30px;height:30px;border-radius:9px;background:#1b1e24;border:1px solid var(--line2);display:grid;place-items:center}
+.brand b{display:block;font-size:15px;font-weight:650;letter-spacing:.04em}
+.brand span{display:block;font-size:11.5px;color:var(--mute);margin-top:-1px}
+.brand span.live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+.navs{padding:0 10px;display:flex;flex-direction:column;gap:2px}
+.nav{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;color:var(--sub);font-size:14px;text-align:left;transition:background .15s,color .15s}
+.nav:hover{background:rgba(255,255,255,.04);color:var(--ink)}
+.nav.on{background:rgba(255,255,255,.07);color:var(--ink)}
+.nav svg{width:17px;height:17px;flex:none;opacity:.9}
+.nav .badge{margin-left:auto;min-width:19px;padding:0 6px;height:19px;border-radius:10px;background:var(--warn);color:#1b1404;font-size:11.5px;font-weight:650;display:grid;place-items:center}
+.search{padding:12px 14px 6px}
+.search input{width:100%;height:32px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.03);padding:0 11px;font-size:13px;outline:none;user-select:text;-webkit-user-select:text}
+.search input:focus{border-color:var(--line2)}
+.search input::placeholder{color:var(--mute)}
+.lists{flex:1;min-height:0;overflow-y:auto;padding:4px 10px 10px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.1) transparent}
+.sec{font-size:11.5px;color:var(--mute);letter-spacing:.06em;padding:12px 10px 5px;display:flex;justify-content:space-between}
+.trow{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;width:100%;text-align:left;transition:background .15s}
+.trow:hover{background:rgba(255,255,255,.04)}
+.trow.on{background:rgba(255,255,255,.07)}
+.trow i{width:8px;height:8px;border-radius:50%;background:var(--s);margin-top:7px;flex:none}
+.trow.s-run i{box-shadow:0 0 0 0 var(--s);animation:beat 1.6s ease-out infinite}
+@keyframes beat{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--s) 60%,transparent)}100%{box-shadow:0 0 0 7px transparent}}
+.trow div{min-width:0;flex:1}
+.trow b{display:block;font-weight:550;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trow span{display:block;font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.none{padding:6px 10px 2px;font-size:12.5px;color:var(--mute)}
+.people{border-top:1px solid var(--line);padding:10px 10px 12px;max-height:38%;overflow-y:auto;scrollbar-width:none}
+.prow{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;width:100%;text-align:left}
+.prow:hover{background:rgba(255,255,255,.04)}
+.pav{position:relative;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#0d0f12;font-weight:700;font-size:12.5px;flex:none}
+.pav.busy::after{content:"";position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;background:var(--ok);border:2px solid var(--side)}
+.prow div{min-width:0}
+.prow b{font-size:13px;font-weight:550;display:block;line-height:1.25}
+.prow div span{font-size:11.5px;color:var(--sub);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- main ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.bar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px 0 20px;border-bottom:1px solid var(--line);-webkit-app-region:drag}
+.bar>*{-webkit-app-region:no-drag}
+.crumb{font-size:14px;font-weight:600;min-width:0;display:flex;align-items:baseline;white-space:nowrap;overflow:hidden}
+.crumb b{font-weight:600;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+.crumb span{color:var(--sub);font-weight:400;margin-left:10px;font-size:13px}
+.tools{margin-left:auto;display:flex;align-items:center;gap:8px}
+.tb{height:30px;padding:0 11px;border-radius:9px;border:1px solid var(--line);color:var(--sub);font-size:12.5px;display:inline-flex;align-items:center;gap:6px;transition:color .15s,border-color .15s,background .15s}
+.tb:hover{color:var(--ink);border-color:var(--line2)}
+.tb.on{color:var(--ink);background:rgba(255,255,255,.07);border-color:var(--line2)}
+.tb.on i{background:var(--ok)}
+.tb i{width:6px;height:6px;border-radius:50%;background:var(--mute)}
+.zoomer{display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;height:30px;overflow:hidden}
+.zoomer button{width:28px;height:100%;color:var(--sub);font-size:15px}
+.zoomer button:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.zoomer span{font-size:12px;color:var(--sub);width:42px;text-align:center;font-variant-numeric:tabular-nums}
+
+.stage{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;background-image:radial-gradient(rgba(255,255,255,.075) 1px,transparent 1.2px);background-size:28px 28px}
+.stage.panning{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.world.fly{transition:transform .7s var(--ease)}
+#svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.edge{fill:none;stroke:rgba(255,255,255,.2);stroke-width:1.6;stroke-linecap:round;transition:stroke .4s}
+.edge.flow{stroke-dasharray:3 8;animation:flow .8s linear infinite;stroke-width:2}
+@keyframes flow{to{stroke-dashoffset:-11}}
+
+.head{position:absolute;display:flex;align-items:baseline;gap:12px;white-space:nowrap;cursor:pointer;padding:4px 8px;margin:-4px -8px;border-radius:10px;transition:background .15s}
+.head:hover{background:rgba(255,255,255,.04)}
+.head b{font-size:18px;font-weight:650;letter-spacing:.01em}
+.head .chip.sc{--s:var(--acc)}
+.head .chip{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid color-mix(in srgb,var(--s) 45%,transparent);color:var(--s);background:color-mix(in srgb,var(--s) 10%,transparent)}
+.head span{font-size:12.5px;color:var(--mute)}
+.head.on b{color:var(--acc)}
+
+.node{position:absolute;width:212px;min-height:96px;border-radius:15px;background:var(--card);border:1px solid var(--line);padding:11px 13px 10px;cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:border-color .25s,box-shadow .35s,background .25s,transform .2s var(--ease)}
+.node:hover{border-color:var(--line2);background:var(--card2);transform:translateY(-2px)}
+.node.sel{border-color:var(--acc);box-shadow:0 0 0 3px rgba(143,180,255,.16)}
+.nh{display:flex;align-items:center;gap:7px;font-size:12.5px}
+.nh .av{width:19px;height:19px;border-radius:6px;display:grid;place-items:center;color:#0d0f12;font-weight:700;font-size:10.5px;flex:none}
+.nh b{font-weight:600;color:var(--ink);opacity:.9}
+.nh em{font-style:normal;margin-left:auto;font-size:11.5px;color:var(--k,var(--sub));font-weight:550}
+.nb{font-size:13.5px;line-height:1.42;color:var(--ink);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;word-break:break-word}
+.nf{margin-top:auto;font-size:11.5px;color:var(--mute);display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.node.k-step{background:#131519}
+.node.k-step .nb{color:#d3d6dd}
+.node.k-ok{border-color:color-mix(in srgb,var(--ok) 38%,transparent);background:color-mix(in srgb,var(--ok) 6%,var(--card))}
+.node.k-reject{border-color:color-mix(in srgb,var(--warn) 38%,transparent);background:color-mix(in srgb,var(--warn) 5%,var(--card))}
+.node.k-failed{border-color:color-mix(in srgb,var(--bad) 42%,transparent);background:color-mix(in srgb,var(--bad) 6%,var(--card))}
+.node.live{border-color:var(--c);animation:breathe 2.2s ease-in-out infinite}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 14%,transparent),0 0 26px color-mix(in srgb,var(--c) 10%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 8%,transparent),0 0 40px color-mix(in srgb,var(--c) 22%,transparent)}}
+.node.k-stack{background:#131519;box-shadow:5px 5px 0 -1px #121418,5px 5px 0 0 var(--line),10px 10px 0 -1px #101216,10px 10px 0 0 var(--line)}
+.node.k-stack .nb b{font-weight:600}
+.node.k-stack .nb span{color:var(--sub);font-size:12.5px}
+.head .hx{font-size:12px;color:var(--sub);padding:2px 9px;border-radius:999px;border:1px solid var(--line);margin-left:2px}
+.head .hx:hover{color:var(--ink);border-color:var(--line2)}
+.node.k-goal{width:244px;min-height:128px;border-radius:18px;border-color:rgba(143,180,255,.4);background:#141923;padding:13px 15px 12px}
+.node.k-goal .gt{font-size:17px;font-weight:650;line-height:1.35;letter-spacing:.01em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.node.k-goal .gp{height:4px;border-radius:4px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:auto}
+.node.k-goal .gp i{display:block;height:100%;border-radius:4px;background:var(--ok);transition:width .6s var(--ease)}
+.node.k-goal .nf{margin-top:2px}
+.stopb{margin-left:auto;text-decoration:none;cursor:pointer;color:var(--mute);padding:1px 7px;border-radius:6px;border:1px solid var(--line);font-size:11px;white-space:nowrap}
+.stopb:hover,.stopb.sure{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,transparent)}
+.node.k-goal .gs{margin:9px 0 2px;display:flex;flex-direction:column;gap:5px}
+.node.k-goal .gs p{margin:0;display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.4;color:var(--mute)}
+.node.k-goal .gs p.now{color:var(--ink)}
+.node.k-goal .gs p>span:not(.spin){flex:1;min-width:0;word-break:break-word}
+.node.k-goal .gs p i{width:5px;height:5px;border-radius:50%;background:var(--line2);margin:5px 3px 0 3px;flex:none}
+.node.k-goal .gs p .spin{margin-top:2px;flex:none}
+.node.k-goal .gs time{font-size:10.5px;color:var(--mute);flex:none;font-variant-numeric:tabular-nums;margin-top:1px}
+.logo img{width:100%;height:100%;border-radius:inherit;display:block}
+.logo{overflow:hidden;border:0!important;width:34px!important;height:34px!important;border-radius:10px!important}
+.gear{margin-left:auto;width:30px;height:30px;border-radius:9px;border:0;background:transparent;color:var(--sub);display:grid;place-items:center;cursor:pointer}
+.gear:hover{background:rgba(255,255,255,.07);color:var(--ink)} .gear svg{width:17px;height:17px}
+.av,.pav{overflow:hidden}
+.pav:has(img),.av:has(img){background:#1a1c21!important}
+.spin{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--acc);border-right-color:transparent;margin-right:6px;vertical-align:-1px;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.modal{position:fixed;inset:0;z-index:60;background:rgba(5,6,8,.62);backdrop-filter:blur(8px);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .22s}
+.modal.open{opacity:1;pointer-events:auto}
+.sheet{width:min(860px,calc(100vw - 64px));height:min(600px,calc(100vh - 80px));background:#131519;border:1px solid var(--line2);border-radius:18px;display:flex;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.6);transform:translateY(10px) scale(.985);transition:transform .28s var(--ease)}
+.modal.open .sheet{transform:none}
+/* one participant's record: who, how it goes, what it cost, what they did */
+.psheet{width:min(720px,calc(100vw - 64px));height:min(660px,calc(100vh - 64px));display:block}
+.pbody{height:100%;overflow:auto;padding:26px 28px 28px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.1) transparent}
+.phead{display:flex;align-items:center;gap:16px}
+.phead .face{width:64px;height:64px;border-radius:18px;overflow:hidden;flex:none;background:#1a1c21}
+.phead .face img{width:100%;height:100%;object-fit:cover;display:block}
+.phead h2{margin:0;font-size:20px;font-weight:650;display:flex;align-items:center;gap:9px}
+.phead h2 em{font-style:normal;font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.07);color:var(--sub)}
+.phead p{margin:4px 0 0;color:var(--sub);font-size:13px}
+.phead p i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--mute);vertical-align:1px}
+.phead p.busy i{background:var(--run);animation:pulse 1.4s infinite}
+.pacts{margin-left:auto;display:flex;gap:8px;padding-right:26px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:22px 0 6px}
+.tile{border:1px solid var(--line);border-radius:13px;padding:13px 14px;background:#16181d;min-width:0}
+.tile span{display:block;font-size:11.5px;color:var(--sub)}
+.tile b{display:block;font-size:21px;font-weight:650;margin-top:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tile b small{font-size:12px;font-weight:500;color:var(--sub);margin-left:3px}
+.tile em{display:block;font-style:normal;font-size:11.5px;color:var(--mute);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psec{font-size:11.5px;color:var(--mute);letter-spacing:.06em;margin:22px 0 9px;display:flex;justify-content:space-between}
+.pnow{border:1px solid color-mix(in srgb,var(--run) 40%,transparent);border-radius:13px;padding:12px 14px;background:color-mix(in srgb,var(--run) 7%,#121418);display:flex;gap:12px;align-items:center;cursor:pointer;width:100%;text-align:left}
+.pnow b{display:block;font-size:14px;font-weight:600}.pnow span{display:block;font-size:12.5px;color:var(--sub);margin-top:2px}
+.pjobs{border:1px solid var(--line);border-radius:13px;overflow:hidden}
+.pjob{display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 13px;width:100%;text-align:left;border-top:1px solid var(--line);background:transparent}
+.pjob:first-child{border-top:0}.pjob:hover{background:rgba(255,255,255,.035)}
+.pjob i{font-style:normal;font-size:13px;text-align:center}
+.pjob i.ok{color:var(--ok)}.pjob i.bad{color:var(--bad)}.pjob i.wait{color:var(--warn)}.pjob i.run{color:var(--run)}
+.pjob b{font-size:13.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.pjob b+span{display:block;font-size:11.5px;color:var(--sub);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pjob>span{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pfacts{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;border:1px solid var(--line);border-radius:13px;padding:4px 14px}
+.pfacts div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.pfacts div:nth-child(-n+2){border-top:0}
+.pfacts div span{color:var(--sub)}.pfacts div b{font-weight:550;text-align:right}
+.pnone{color:var(--sub);font-size:13px;padding:14px;border:1px dashed var(--line2);border-radius:13px}
+.snav{width:190px;flex:none;border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:2px;background:#101216}
+.snav h3{margin:2px 10px 12px;font-size:15px;font-weight:650}
+.snav button{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:var(--sub);font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
+.snav button.on{background:rgba(255,255,255,.08);color:var(--ink)}
+.snav button:hover{color:var(--ink)}
+.sbody{flex:1;min-width:0;overflow:auto;padding:24px 28px 28px}
+.sbody h2{margin:0 0 4px;font-size:18px;font-weight:650}
+.sbody .lead{color:var(--sub);font-size:13px;margin:0 0 20px;line-height:1.6}
+.srow{display:flex;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.srow>div:first-child{flex:1;min-width:0}
+.srow b{display:block;font-size:14px;font-weight:600}
+.srow span{display:block;color:var(--sub);font-size:12.5px;margin-top:2px;line-height:1.5}
+.seg{display:flex;background:rgba(255,255,255,.06);border-radius:9px;padding:2px;flex:none}
+.seg button{border:0;background:transparent;color:var(--sub);font:inherit;font-size:13px;height:28px;padding:0 12px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#2a2e36;color:var(--ink)}
+.me{display:flex;align-items:center;gap:14px;padding:4px 0 20px}
+.me .face{width:56px;height:56px;border-radius:16px;overflow:hidden;background:#1a1c21;flex:none}
+.me b{font-size:17px;font-weight:650;display:block}.me span{color:var(--sub);font-size:13px}
+.cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.ag{border:1px solid var(--line);border-radius:13px;padding:12px 13px;background:#16181d;cursor:pointer;text-align:left;font:inherit;color:inherit;display:block}
+.ag:hover{border-color:var(--line2);background:#191c22}
+.ag.on{border-color:rgba(143,180,255,.5)}
+.ag b{display:block;font-size:14px;font-weight:600}
+.ag span{display:block;color:var(--sub);font-size:12px;margin-top:1px}
+.ag i{display:inline-block;font-style:normal;font-size:11.5px;margin-top:9px;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.07);color:var(--sub)}
+.ag i.in{background:rgba(95,211,162,.14);color:var(--ok)} .ag i.has{background:rgba(143,180,255,.14);color:var(--acc)}
+.ag i.ok{background:rgba(95,211,162,.14);color:var(--ok)} .ag i.bad{background:rgba(255,123,123,.13);color:var(--bad)}
+.ag.s-in,.ag.s-ready{border-color:rgba(95,211,162,.35)} .ag.s-broken{border-color:rgba(255,123,123,.3)} .ag.s-none{opacity:.62} .ag.s-none:hover,.ag.s-none.on{opacity:1}
+.csec{display:flex;align-items:center;gap:8px;margin:16px 0 8px;font-size:12.5px;color:var(--sub)} .csec em{font-style:normal;color:var(--mute)}
+.jrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.jbtn{display:inline-block;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);font-size:13px;text-decoration:none;cursor:pointer}
+.jbtn:hover{background:rgba(255,255,255,.09)} .jbtn[disabled]{opacity:.5;cursor:default}
+.jbtn.pri{background:var(--acc);border-color:var(--acc);color:#0b0d12;font-weight:600}
+.jcmd{display:flex;gap:8px;align-items:center;margin-top:8px} .jcmd pre{flex:1;margin:0;overflow-x:auto;user-select:text;-webkit-user-select:text}
+.jlog{margin-top:10px;max-height:150px;overflow:auto;font-size:11.5px;line-height:1.45;color:var(--sub);background:#0b0d11;border:1px solid var(--line);border-radius:9px;padding:8px 10px;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.jmsg{margin-top:10px;font-size:13px} .jmsg.ok{color:var(--ok)} .jmsg.bad{color:var(--bad)}
+.how{margin-top:16px;border:1px solid var(--line);border-radius:13px;padding:14px 15px;background:#101216}
+.how b{font-size:13.5px}.how p{color:var(--sub);font-size:12.5px;line-height:1.65;margin:6px 0 8px}
+.how pre{margin:0;padding:10px 12px;border-radius:9px;background:#0b0c0f;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;color:#cfd6e4;user-select:all}
+.xclose{position:absolute;right:14px;top:12px;width:30px;height:30px;border-radius:9px;border:0;background:transparent;color:var(--sub);font-size:18px;cursor:pointer}
+.xclose:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.nomotion *{animation:none!important;transition:none!important}
+.node.k-sum{width:96px;min-height:96px;border-radius:50%;padding:0;align-items:center;justify-content:center;background:#121418}
+.sumc{display:flex;flex-direction:column;align-items:center;gap:1px}
+.sumc b{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums}
+.sumc span{font-size:11.5px;color:var(--sub)}
+.node.k-sum:has(.all){border-color:color-mix(in srgb,var(--ok) 55%,transparent);background:color-mix(in srgb,var(--ok) 9%,#121418)}
+.sumc.all b{color:var(--ok)}
+.edge.x{stroke:rgba(255,255,255,.13);stroke-width:1.4}
+.edge.x.dim{stroke-dasharray:2 7;stroke:rgba(255,255,255,.12)}
+.edge.x.done{stroke:rgba(95,211,162,.45)}
+.edge.x.hot{stroke-dasharray:3 8;animation:flow .8s linear infinite;stroke-width:1.8}
+.head.sub b{font-size:15px;font-weight:600}
+.trow.sub{padding-left:28px}
+/* a goal and its pieces read as one block: framed, with a tree line down to each piece; lone tasks stay plain rows */
+.trow{align-items:center;height:38px;padding:0 10px;gap:9px;border-radius:10px;outline:none;margin:1px 0}
+.trow:focus-visible{box-shadow:inset 0 0 0 1.5px rgba(143,180,255,.55)}
+.trow i.st{width:8px;height:8px;border-radius:50%;background:var(--s);margin:0 4px 0 3px;flex:none}
+.trow.s-run i.st{animation:beat 1.6s ease-out infinite}
+.trow b{flex:1;min-width:0;font-size:13.5px;font-weight:500}
+.trow.on b{font-weight:600}
+.trow em{font-style:normal;font-size:11.5px;color:var(--mute);flex:none;font-variant-numeric:tabular-nums}
+.trow s{flex:1;text-decoration:none}
+.trow.tool{color:var(--sub)}.trow.tool:hover,.trow.tool.on{color:var(--ink)}
+.trow.tool svg{width:15px;height:15px;flex:none}
+.trow.goal svg.fold{width:15px;height:15px;flex:none;color:var(--sub)}
+.trow.goal.on svg.fold{color:var(--acc)}
+.grp .kids{position:relative;margin:1px 0 4px 17px;padding-left:5px;border-left:1px solid var(--line)}
+.grp .trow.sub{padding-left:9px;height:35px}
+.grp .trow.sub b{font-size:13px;color:#c9ccd4}
+.grp .trow.sub.on b{color:var(--ink)}
+.sec{padding:18px 12px 7px}
+.sec s{flex:1;text-decoration:none}
+.sec.fold{width:100%;align-items:center;justify-content:flex-start;gap:6px;text-align:left}.sec.fold:hover{color:var(--sub)}
+.sec.fold .chev{width:11px;height:11px;transform:rotate(-90deg);transition:transform .18s}.sec.fold .chev.open{transform:none}
+.trow .more{display:none;width:24px;height:24px;margin-right:-5px;border-radius:7px;place-items:center;color:var(--sub);flex:none}
+.trow .more svg{width:14px;height:14px}
+.trow .more:hover{background:rgba(255,255,255,.1);color:var(--ink)}
+.trow:hover .more,.trow.menu .more{display:grid}
+.trow:hover em,.trow.menu em{display:none}
+.trow.menu{background:rgba(255,255,255,.07)}
+.trow .rn{flex:1;min-width:0;height:27px;margin:0 -6px;padding:0 6px;border-radius:7px;border:1px solid rgba(143,180,255,.55);background:rgba(0,0,0,.3);color:var(--ink);font:inherit;font-size:14px;outline:none;user-select:text;-webkit-user-select:text}
+.rmenu{position:fixed;z-index:60;min-width:168px;padding:5px;border-radius:12px;background:#24262c;border:1px solid rgba(255,255,255,.12);box-shadow:0 16px 44px rgba(0,0,0,.5);animation:mpop .13s var(--ease)}
+@keyframes mpop{from{opacity:0;transform:translateY(-4px) scale(.97)}}
+.rmenu button{display:flex;align-items:center;justify-content:space-between;width:100%;height:32px;padding:0 10px;border-radius:8px;font-size:13.5px;color:var(--ink);text-align:left}
+.rmenu button:hover{background:rgba(255,255,255,.08)}
+.rmenu kbd{font:inherit;font-size:11.5px;color:var(--mute)}
+.rmenu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
+.av img,.pav img,.face img{width:100%;height:100%;border-radius:inherit;object-fit:cover;display:block}
+.node.ghost{background:transparent;border-style:dashed;border-color:var(--line2)}
+.node.ghost .nb{color:var(--sub)}
+.node.decide{border-color:color-mix(in srgb,var(--warn) 60%,transparent);background:#1b1a16;cursor:default;box-shadow:0 10px 40px rgba(0,0,0,.45);z-index:3}
+.node.decide:hover{transform:none}
+.btns{display:flex;gap:7px;margin-top:6px}
+.btn{height:30px;padding:0 13px;border-radius:9px;font-size:13px;font-weight:550;background:rgba(255,255,255,.08);transition:background .15s,transform .1s}
+.btn:hover{background:rgba(255,255,255,.14)}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--ink);color:#0d0f12}
+.btn.pri:hover{background:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.node textarea,.dr textarea{width:100%;min-height:58px;margin-top:6px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.28);padding:7px 9px;font-size:13px;resize:none;outline:none;user-select:text;-webkit-user-select:text}
+.spin{width:10px;height:10px;border-radius:50%;border:2px solid rgba(255,255,255,.14);border-top-color:var(--c,var(--acc));animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.node.pop{animation:pop .55s var(--ease) both}
+.node.live.pop{animation:pop .55s var(--ease) both,breathe 2.2s ease-in-out .55s infinite}
+@keyframes pop{from{opacity:0;transform:scale(.88) translateX(-14px)}}
+.node.arrive::after{content:"";position:absolute;inset:-2px;border-radius:17px;border:2px solid var(--c);pointer-events:none;animation:ring .9s ease-out both}
+@keyframes ring{from{opacity:.8;inset:-2px}to{opacity:0;inset:-18px;border-radius:30px}}
+.head.pop{animation:fadeup .5s var(--ease) both}
+@keyframes fadeup{from{opacity:0;transform:translateY(8px)}}
+
+.empty{position:absolute;inset:0 0 120px;display:grid;place-items:center;text-align:center;color:var(--sub);pointer-events:none;line-height:1.9}
+.empty b{display:block;color:var(--ink);font-size:17px;font-weight:600;margin-bottom:4px}
+
+/* ---------- composer ---------- */
+.composer{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:min(680px,calc(100% - 48px));background:rgba(24,26,31,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line2);border-radius:18px;padding:10px 10px 10px 14px;display:flex;align-items:flex-end;gap:10px;box-shadow:0 18px 60px rgba(0,0,0,.5);cursor:default;transition:border-color .2s}
+.composer:focus-within{border-color:rgba(143,180,255,.5)}
+.composer{flex-wrap:wrap}
+.composer .clip{width:32px;height:36px;border-radius:10px;display:grid;place-items:center;color:var(--sub);flex:none;margin:0 -4px 0 -2px}
+.composer .clip:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.composer .clip svg{width:17px;height:17px}
+.atts{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 4px}
+.att{position:relative;display:flex;align-items:center;gap:9px;height:52px;max-width:220px;padding:5px 26px 5px 5px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--line);cursor:pointer}
+.att:hover{border-color:var(--line2)}
+.att .th{width:40px;height:40px;border-radius:8px;flex:none;background:rgba(255,255,255,.07) center/cover no-repeat;display:grid;place-items:center;font-size:10px;font-weight:700;color:var(--sub);letter-spacing:.03em;overflow:hidden}
+.att .th video{width:100%;height:100%;object-fit:cover}
+.att div{min-width:0}
+.att b{display:block;font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att span{display:block;font-size:11px;color:var(--mute)}
+.att.bad{border-color:rgba(255,123,123,.5)}.att.bad span{color:var(--bad)}
+.att .x{position:absolute;right:5px;top:5px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:var(--sub);font-size:14px;line-height:1}
+.att .x:hover{background:rgba(255,255,255,.14);color:var(--ink)}
+.att.up .th::after{content:"";width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:var(--ink);animation:spin .8s linear infinite;position:absolute}
+.att .th{position:relative}
+.tiles2{display:flex;flex-wrap:wrap;gap:8px}
+.tiles2 .att{padding-right:10px}
+.chip.clipc{cursor:pointer}.chip.clipc:hover{color:var(--ink)}
+/* results: one tile per thing made, a small title above it, air between them — a picture is a picture, a report is a page */
+.node.k-res{min-height:0;padding:0;gap:7px;border:0;background:none;border-radius:0;overflow:visible;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.node.k-res.drag{cursor:grabbing;z-index:6;transition:none}
+.node.k-res.drag .rb{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--acc) 70%,transparent),0 22px 60px rgba(0,0,0,.55)}
+body.tiling .node.k-res .rb.pdf iframe{visibility:hidden}
+.node.k-res:hover{background:none;transform:none}
+.node.k-res .rl{display:flex;align-items:center;gap:6px;height:16px;font-size:12px;color:var(--sub);white-space:nowrap}
+.node.k-res .rl svg{width:13px;height:13px;flex:none;opacity:.8}
+.node.k-res .rl span{overflow:hidden;text-overflow:ellipsis}
+.node.k-res .rb{position:relative;flex:1;min-height:0;border-radius:9px;overflow:hidden;background:#15171c center/cover no-repeat;box-shadow:0 0 0 1px rgba(255,255,255,.07);transition:box-shadow .2s,transform .2s var(--ease)}
+.node.k-res:hover .rb{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--ok) 65%,transparent),0 14px 40px rgba(0,0,0,.45);transform:translateY(-2px)}
+.node.k-res .rb video{width:100%;height:100%;object-fit:cover;display:block}
+.node.k-res .rb .play{position:absolute;inset:0;display:grid;place-items:center;font-size:26px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.75);pointer-events:none}
+.node.k-res .rb.page{background:#191d26;padding:14px 16px}
+.node.k-res .rb.page::after{content:"";position:absolute;left:0;right:0;bottom:0;height:38px;background:linear-gradient(transparent,#191d26);pointer-events:none}
+.node.k-res .rb.fit::after{display:none}
+.node.k-res .pg{font-size:12.5px;line-height:1.6;color:#d6d9e0}
+.node.k-res .pg>*{margin:0 0 7px}
+.node.k-res .pg h1,.node.k-res .pg h2,.node.k-res .pg h3{font-size:14px;font-weight:650;color:var(--ink);margin-top:2px}
+.node.k-res .pg ul,.node.k-res .pg ol{padding-left:18px}
+.node.k-res .pg table{border-collapse:collapse;font-size:11.5px}
+.node.k-res .pg td,.node.k-res .pg th{border:1px solid rgba(255,255,255,.1);padding:3px 7px;text-align:left}
+.node.k-res .pg pre,.node.k-res .pg code{font:11.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+.node.k-res .pg blockquote{border-left:2px solid rgba(255,255,255,.14);padding-left:9px;color:var(--sub)}
+.node.k-res .pg.say{white-space:pre-line;color:#c3c7d0}
+.node.k-res .rb.pdf{background:#fff}
+.node.k-res .rb.pdf iframe{display:block;width:100%;height:100%;border:0;background:#fff;pointer-events:none}
+.node.k-res .rz{position:absolute;z-index:3}
+.node.k-res .rz[data-d=n]{left:10px;right:10px;top:16px;height:10px;cursor:ns-resize}
+.node.k-res .rz[data-d=s]{left:10px;right:10px;bottom:-6px;height:12px;cursor:ns-resize}
+.node.k-res .rz[data-d=w]{top:30px;bottom:10px;left:-6px;width:12px;cursor:ew-resize}
+.node.k-res .rz[data-d=e]{top:30px;bottom:10px;right:-6px;width:12px;cursor:ew-resize}
+.node.k-res .rz[data-d=nw]{left:-6px;top:16px;width:16px;height:16px;cursor:nwse-resize}
+.node.k-res .rz[data-d=ne]{right:-6px;top:16px;width:16px;height:16px;cursor:nesw-resize}
+.node.k-res .rz[data-d=sw]{left:-6px;bottom:-6px;width:16px;height:16px;cursor:nesw-resize}
+.node.k-res .rz[data-d=se]{right:-6px;bottom:-6px;width:20px;height:20px;cursor:nwse-resize;opacity:0;transition:opacity .15s}
+.node.k-res .rz[data-d=se]::after{content:"";position:absolute;right:7px;bottom:7px;width:9px;height:9px;border-right:2px solid rgba(255,255,255,.6);border-bottom:2px solid rgba(255,255,255,.6);border-radius:0 0 4px 0}
+.node.k-res:hover .rz[data-d=se]{opacity:1}
+.node.k-res .rb.file{display:grid;place-items:center;align-content:center;gap:8px}
+.node.k-res .rb.file b{font-size:19px;font-weight:700;letter-spacing:.06em;color:var(--sub)}
+.node.k-res .rb.file em{font-style:normal;font-size:11.5px;color:var(--mute)}
+.node.k-goal .gf{display:flex;gap:5px;margin:9px 0 1px}
+.node.k-goal .gf span{width:34px;height:34px;border-radius:8px;background:rgba(255,255,255,.08) center/cover no-repeat;display:grid;place-items:center;font-size:9px;font-weight:700;color:var(--sub);cursor:pointer;border:1px solid var(--line)}
+.node.k-goal .gf span:hover{border-color:var(--line2)}
+.drop{position:fixed;inset:0;z-index:70;background:rgba(8,10,14,.72);backdrop-filter:blur(6px);display:none;place-items:center;pointer-events:none}
+.drop.on{display:grid}
+.drop div{display:flex;flex-direction:column;align-items:center;gap:6px;padding:34px 54px;border-radius:22px;border:1.5px dashed rgba(143,180,255,.6);background:rgba(20,25,35,.8)}
+.drop svg{width:34px;height:34px;color:var(--acc);margin-bottom:4px}.drop b{font-size:17px}.drop span{font-size:13px;color:var(--sub)}
+.viewer{position:fixed;inset:0;z-index:80;background:rgba(4,5,7,.5);display:none}
+.viewer.open{display:block;animation:vin .16s ease-out}
+.vwin{position:absolute;display:flex;flex-direction:column;min-width:340px;min-height:240px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);border-radius:14px;overflow:hidden;resize:both;background:#14161b;border:1px solid var(--line2);box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.vwin::after{content:"";position:absolute;right:3px;bottom:3px;width:11px;height:11px;border-right:2px solid rgba(255,255,255,.28);border-bottom:2px solid rgba(255,255,255,.28);border-radius:0 0 9px 0;pointer-events:none}
+@keyframes vin{from{opacity:0}}
+.vbar{display:flex;align-items:center;gap:6px;height:46px;padding:0 8px 0 16px;border-bottom:1px solid var(--line);flex:none;cursor:grab;user-select:none}
+.vbar:active{cursor:grabbing}
+.vname{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.vname b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vname span{font-size:12px;color:var(--mute);flex:none}
+.vbar button,.vbar .vbtn{height:32px;min-width:32px;padding:0 9px;border-radius:9px;display:grid;place-items:center;color:var(--sub);font-size:13px;text-decoration:none;cursor:pointer}
+.vbar button:hover,.vbar .vbtn:hover{background:rgba(255,255,255,.08);color:var(--ink)}
+.vbar button svg{width:13px;height:13px}
+.vbar button:disabled{opacity:.25;pointer-events:none}
+.vbar [data-v=close]{font-size:20px}
+.vbody{flex:1;min-height:0;display:grid;place-items:center;overflow:auto;padding:22px}
+.vbody img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;cursor:zoom-in}
+.vbody.zoom{place-items:start;padding:0}.vbody.zoom img{max-width:none;max-height:none;cursor:zoom-out;border-radius:0}
+.vbody video{max-width:100%;max-height:100%;border-radius:8px;background:#000;outline:none}
+.vbody iframe{width:100%;height:100%;border:0;border-radius:8px;background:#fff}
+.vbody.flush{padding:0 0 0 0}.vbody.flush iframe{border-radius:0}
+.vdoc{align-self:start;width:min(900px,100%);margin:0 auto;font-size:13.5px;line-height:1.7;user-select:text;-webkit-user-select:text}
+.vdoc pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.65 ui-monospace,"SF Mono",Menlo,monospace;color:#cfd3da}
+.vdoc pre .add{color:#7fd6a8}.vdoc pre .del{color:#ff9a9a}.vdoc pre .hunk{color:#8fb4ff}
+.vdoc h1,.vdoc h2,.vdoc h3{margin:1.3em 0 .5em;line-height:1.35}.vdoc h1{font-size:22px}.vdoc h2{font-size:18px}.vdoc h3{font-size:15.5px}
+.vdoc p{margin:.6em 0}.vdoc ul,.vdoc ol{margin:.5em 0;padding-left:1.5em}.vdoc li{margin:.2em 0}
+.vdoc code{font:12.5px ui-monospace,"SF Mono",Menlo,monospace;background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px}
+.vdoc pre.code{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:.8em 0}
+.vdoc blockquote{margin:.7em 0;padding:2px 14px;border-left:3px solid var(--line2);color:var(--sub)}
+.vdoc hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+.vdoc table{border-collapse:collapse;font-size:12.5px;margin:.6em 0}.vdoc td,.vdoc th{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}.vdoc th{background:rgba(255,255,255,.05);font-weight:600}
+.vnone{text-align:center;color:var(--sub);font-size:14px;line-height:1.8}
+.vnone .ext{width:84px;height:104px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);display:grid;place-items:center;margin:0 auto 16px;font-size:15px;font-weight:700;letter-spacing:.04em;color:var(--ink)}
+.vnone a{display:inline-block;margin-top:14px;height:36px;line-height:36px;padding:0 18px;border-radius:10px;background:var(--ink);color:#0d0f12;font-weight:600;text-decoration:none}
+.composer .to{display:flex;align-items:center;gap:7px;height:36px;padding:0 6px 0 4px;border-radius:10px;flex:none;position:relative}
+.composer .to:hover{background:rgba(255,255,255,.06)}
+.composer .to .pav{width:24px;height:24px;border-radius:7px;font-size:12px}
+.composer .to b{font-size:13.5px;font-weight:600}
+.composer .to svg{width:12px;height:12px;opacity:.5}
+.composer select{position:absolute;inset:0;opacity:0;cursor:pointer}
+.composer textarea{flex:1;min-width:0;border:0;background:none;outline:none;resize:none;height:36px;max-height:140px;padding:8px 0;font-size:14.5px;line-height:1.4;user-select:text;-webkit-user-select:text}
+.composer textarea::placeholder{color:var(--mute)}
+.composer .go{width:36px;height:36px;border-radius:11px;background:var(--ink);color:#0d0f12;display:grid;place-items:center;flex:none;transition:transform .12s,opacity .2s}
+.composer .go:hover{transform:scale(1.05)}
+.composer .go:disabled{opacity:.35;transform:none;cursor:default}
+.composer .go svg{width:17px;height:17px}
+.toast{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);background:#22252b;border:1px solid var(--line2);padding:8px 14px;border-radius:11px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:fadeup .3s var(--ease);max-width:70%;z-index:6}
+.toast.bad{border-color:color-mix(in srgb,var(--bad) 50%,transparent);color:#ffc9c9}
+
+#chat{flex:1;border:0;width:100%;background:var(--bg)}
+
+/* ---------- drawer ---------- */
+.dr{position:absolute;top:52px;right:0;bottom:0;width:384px;background:rgba(17,18,21,.97);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-left:1px solid var(--line);z-index:8;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .38s var(--ease);user-select:text;-webkit-user-select:text}
+.dr.open{transform:none}
+.dh{padding:18px 20px 12px;display:flex;gap:12px;align-items:flex-start}
+.dh div{flex:1;min-width:0}
+.dh b{display:block;font-size:17px;font-weight:650;line-height:1.35}
+.dh span{display:block;font-size:12.5px;color:var(--s);margin-top:3px}
+.dh button{width:28px;height:28px;border-radius:8px;color:var(--sub);font-size:17px;flex:none}
+.dh button:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.dbody{flex:1;overflow-y:auto;padding:0 20px 24px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.1) transparent}
+.dsec{font-size:11.5px;color:var(--mute);letter-spacing:.06em;margin:18px 0 8px}
+.dnow{border:1px solid var(--line2);border-radius:12px;padding:11px 13px;background:rgba(255,255,255,.03)}
+.dnow .nh{margin-bottom:5px}
+.dnow p{margin:0;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.dnow time{display:block;font-size:11.5px;color:var(--mute);margin-top:6px}
+.tl{position:relative;padding-left:20px}
+.tl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:1.5px;background:var(--line2)}
+.tli{position:relative;display:block;width:100%;text-align:left;padding:5px 8px;border-radius:8px;font-size:13px;line-height:1.45}
+.tli:hover{background:rgba(255,255,255,.05)}
+.tli span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tli.on span{display:inline;-webkit-line-clamp:unset}
+.tlfold{position:relative;display:block;width:100%;text-align:left;padding:4px 8px;margin:2px 0;border-radius:8px;font-size:12.5px;color:var(--sub);border:1px dashed var(--line)}
+.tlfold:hover{color:var(--ink);background:rgba(255,255,255,.04)}
+.tlfold::before{content:"";position:absolute;left:-17px;top:4px;bottom:4px;border-left:2px dotted var(--line)}
+.tli.on{background:rgba(143,180,255,.1)}
+.tli::before{content:"";position:absolute;left:-19px;top:11px;width:9px;height:9px;border-radius:50%;background:var(--c);border:2px solid #111215}
+.tli.live::before{animation:beat2 1.4s ease-out infinite}
+@keyframes beat2{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 70%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.tli em{font-style:normal;color:var(--c);font-weight:550;margin-right:6px}
+.tli time{float:right;color:var(--mute);font-size:11.5px;margin-left:8px;font-variant-numeric:tabular-nums}
+.pre{border:1px solid var(--line);border-radius:11px;background:rgba(0,0,0,.25);padding:10px 12px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;color:#cfd3da;font-family:ui-monospace,"SF Mono",Menlo,monospace}
+.files a{display:inline-flex;margin:0 6px 6px 0;padding:5px 10px;border-radius:8px;background:rgba(255,255,255,.06);color:var(--acc);font-size:12.5px;text-decoration:none}
+.dact{border-top:1px solid var(--line);padding:14px 20px 16px}
+.gitbox{border:1px solid var(--line);border-radius:11px;padding:11px 12px;background:rgba(0,0,0,.2)}
+.gst{font-size:13px;font-weight:600}.gst span{display:block;font-size:11.5px;font-weight:400;color:var(--sub);margin-top:2px}
+.gfiles{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0 10px}.gfiles code{font-size:11.5px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.06)}.gfiles em{font-size:11.5px;color:var(--sub);font-style:normal}
+.gitbox .btns{display:flex;gap:7px}.gitbox a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.gitok{color:var(--ok)}
+.dact p{margin:0 0 4px;font-size:13px;color:var(--warn)}
+@media (max-width:900px){ .side{width:216px} .dr{width:min(384px,92%)} }
+@media (prefers-reduced-motion:reduce){ .node.pop,.head.pop,.node.live,.edge.flow,.node.arrive::after{animation:none} .world.fly{transition:none} }
+</style>
+</head>
+<body>
+<div id="splash"><div class="in">
+  <canvas id="orb" width="440" height="440"></canvas>
+  <h1>协作台</h1>
+  <div class="track"><div class="fill" id="sfill"></div></div>
+  <p id="stext">正在醒来…</p>
+</div></div>
+
+<div class="app">
+  <aside class="side">
+    <div class="drag"></div>
+    <div class="brand">
+      <div class="logo"><img src="assets/icon-256.png" alt=""></div>
+      <div><b>协作台</b><span id="conn">连接中</span></div>
+      <button class="gear" id="setBtn" title="设置"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 5.5h7M13.5 5.5H15M3 12.5h1.5M8 12.5h7"/><circle cx="11.7" cy="5.5" r="1.8"/><circle cx="6.2" cy="12.5" r="1.8"/></svg></button>
+    </div>
+    <div class="navs">
+      <button class="nav on" data-view="canvas"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="5" height="4" rx="1.2"/><rect x="11" y="3" width="5" height="4" rx="1.2"/><rect x="11" y="11" width="5" height="4" rx="1.2"/><path d="M7 5h4M9 5v8h2"/></svg>画布</button>
+      <button class="nav" data-view="chat"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h12v8H8.5L5 15v-2.5H3z"/></svg>群聊<span class="badge" id="askBadge" hidden></span></button>
+    </div>
+    <div class="search"><input id="q" placeholder="找一件事" autocomplete="off"></div>
+    <div class="lists" id="lists"></div>
+    <div class="people" id="people"></div>
+  </aside>
+
+  <main class="main">
+    <header class="bar">
+      <div class="crumb" id="crumb">画布</div>
+      <div class="tools" id="tools">
+        <button class="tb" id="replay" title="把这张画布上的事从头放一遍">回放</button>
+        <button class="tb on" id="follow" title="有新的一步时，画面自动跟过去"><i></i>跟随</button>
+        <div class="zoomer"><button id="zout" title="缩小">−</button><span id="zoom">100%</span><button id="zin" title="放大">+</button></div>
+        <button class="tb" id="fit" title="把所有事放进一屏">全览</button>
+      </div>
+    </header>
+    <div class="stage" id="stage">
+      <div class="world" id="world">
+        <svg id="svg"><g id="edges"></g><g id="fx"></g></svg>
+        <div id="heads"></div>
+        <div id="nodes"></div>
+      </div>
+      <div class="empty" id="empty" hidden><div><b>画布还是空的</b>在下面写一句话，派给一个工人。<br>他接单、每做一步、交回来，都会在这里长出一张卡片。</div></div>
+      <div class="composer" id="composer" hidden>
+        <div class="atts" id="atts" hidden></div>
+        <label class="to" id="ctxWrap" title="这件事挂在哪个主任务下面"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="width:15px;height:15px;opacity:.75"><circle cx="3.5" cy="8" r="1.8"/><circle cx="12.5" cy="3.5" r="1.8"/><circle cx="12.5" cy="12.5" r="1.8"/><path d="M5.3 8C8.5 8 7.5 3.5 10.7 3.5M5.3 8c3.2 0 2.2 4.5 5.4 4.5"/></svg><b id="ctxName" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:550;font-size:13px"></b><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg><select id="ctx"></select></label>
+        <label class="to" id="toWrap" title="派给谁"><span class="pav" id="toAv"></span><b id="toName"></b><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg><select id="to"></select></label>
+        <label class="to" id="scWrap" title="按哪种场景办：每种场景有自己的规矩，回来时告诉你怎么处理"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;opacity:.75"><path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg><b id="scName" style="font-weight:550;font-size:13px"></b><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg><select id="sc"></select></label>
+        <button class="clip" id="clip" title="放照片、视频、PDF 或别的文件（也可以直接粘贴、拖进来）"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 8.6l-5.4 5.4a3.3 3.3 0 01-4.7-4.7l5.9-5.9a2.2 2.2 0 013.1 3.1l-5.8 5.8a1.1 1.1 0 01-1.6-1.6l5.2-5.2"/></svg></button><input type="file" id="file" multiple hidden>
+        <textarea id="inp" rows="1" placeholder="要他做什么？写清楚要什么、放哪儿、做到什么算完"></textarea>
+        <button class="go" id="go" title="派出去（回车）"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14V4M4.5 8.5L9 4l4.5 4.5"/></svg></button>
+      </div>
+    </div>
+    <iframe id="chat" hidden title="群聊"></iframe>
+    <aside class="dr" id="dr"></aside>
+  </main>
+</div>
+
+<div class="drop" id="drop"><div><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V3M5.5 6.5L9 3l3.5 3.5M3 12v2.2c0 .4.4.8.8.8h10.4c.4 0 .8-.4.8-.8V12"/></svg><b>松手放进来</b><span>会跟着你下一句话一起交出去</span></div></div>
+<div class="viewer" id="viewer"><div class="vwin" id="vWin"><div class="vbar"><div class="vname"><b id="vName"></b><span id="vMeta"></span></div><button data-v="prev" title="上一个（←）"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3 4.5 6l3 3"/></svg></button><button data-v="next" title="下一个（→）"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3l3 3-3 3"/></svg></button><a id="vSave" class="vbtn" title="存到电脑上">存一份</a><button data-v="close" title="关上（Esc）">×</button></div><div class="vbody" id="vBody"></div></div></div>
+<div class="modal" id="prof"><div class="sheet psheet" style="position:relative"><button class="xclose" data-prof="close">×</button><div class="pbody" id="pbody"></div></div></div>
+<div class="modal" id="modal"><div class="sheet" style="position:relative"><button class="xclose" data-set="close">×</button>
+  <nav class="snav"><h3>设置</h3><button data-tab="me">我</button><button data-tab="agents">智能体</button><button data-tab="about">关于</button></nav>
+  <div class="sbody" id="sbody"></div></div></div>
+
+<script>
+/* ================= helpers ================= */
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cap = n => { n = String(n || ""); return n.slice(0, 1).toUpperCase() + n.slice(1); };
+const plain = s => String(s || "").replace(/\*\*|__|`+/g, "").replace(/^\s*(?:[•·▪◦\-*]|#{1,6})\s+/, "").replace(/\s+/g, " ").trim();
+const clean = s => String(s || "").replace(/^\[[^\]]+\]\s*/, "").replace(/（第 \d+ [版轮]）$/, "");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hms = ts => new Date(ts * 1000).toLocaleTimeString("zh-CN", {hour12: false});
+const hm = ts => new Date(ts * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit", hour12: false});
+const ago = s => s < 60 ? "刚刚" : s < 3600 ? Math.floor(s / 60) + " 分钟前" : s < 86400 ? Math.floor(s / 3600) + " 小时前" : Math.floor(s / 86400) + " 天前";
+const dur = s => { s = Math.max(0, Math.floor(s)); return s < 60 ? s + " 秒" : s < 3600 ? Math.floor(s / 60) + " 分 " + String(s % 60).padStart(2, "0") + " 秒" : Math.floor(s / 3600) + " 小时 " + Math.floor(s % 3600 / 60) + " 分"; };
+const NOISE = /^(running in |picked up by |finished in |exit code |Warning: \[|To resume this session|See log: )/;   // CLI chatter, not work
+const TALK = new Set(["ask", "note", "room", "receipt"]);
+const PALETTE = ["#8fb4ff", "#ff9dbb", "#6ddcae", "#f5c16c", "#c1a8ff", "#6fd6e6", "#ffab85"];
+const SHORT = {run: "在做", rev: "等验收", bad: "没做成", ask: "等拍板", back: "打回了", wait: "排队", off: "停了"};
+const KIND = {send: ["派出", ""], claim: ["接单", ""], step: ["", ""], review: ["交回", "var(--rev)"], failed: ["没做成", "var(--bad)"], reject: ["打回", "var(--warn)"], stop: ["停掉", "var(--mute)"],
+              ok: ["收下", "var(--ok)"], ask: ["要拍板", "var(--warn)"], goal: ["主任务", "var(--acc)"], sum: ["", ""], stack: ["", ""], ghost: ["等着", "var(--mute)"], decide: ["等你", "var(--warn)"]};
+const SCOL = {wait: "var(--sub)", run: "var(--acc)", rev: "var(--rev)", bad: "var(--bad)", back: "var(--warn)", ask: "var(--warn)", ok: "var(--ok)", off: "var(--mute)"};
+const W = 212, H = 96, GX = 62, ROW = 132, HEAD = 62, GAP = 70, PX = 72, PY = 64;
+
+/* ================= state ================= */
+/* one thing = one canvas. scope is which one is open: "g<goal id>" (a main task with its pieces), "t<root>" (a task on
+   its own), "" (everything at once, the overview) or "new" (a blank canvas waiting for the first sentence) */
+let ATTACHED = {}, RESULTS = {};
+let scope = null, shown = [], LABELS = {}, renaming = "", showArch = false;
+const lab = k => LABELS[k] || {};
+try { scope = localStorage.getItem("xzt-scope"); } catch (e) {}
+const gkey = g => g.goal ? "g" + g.goal.id : "t" + g.tasks[0].root;
+const groupOf = root => groups.find(g => g.tasks.some(t => t.root === root));
+let D = null, EV = [], GOALS = [], PARENT = {}, skew = 0, ctx = 0, groups = [], SET = {}, CAT = [], SCL = [], SCN = {};
+const sceneOf = t => t && (SCN[t.ref] || SCN[t.root]) || null;
+const sceneDef = id => SCL.find(x => x.id === id);
+function canAgain(t) { const s = sceneOf(t), d = s && sceneDef(s.id); return !!(t && t.status === "rev" && d && d.again && s.round < d.max_rounds); }
+const MW = 244, MH = 128, FAN = 118;
+const TITLE = new Map(), NODE = new Map(), ALLN = new Map(), seen = new Set(), expanded = new Set(), openRuns = new Set();
+let tasks = [], sel = "", selNode = "", view = "canvas";
+let cam = {x: 0, y: 0, s: 1}, follow = true, first = true, booted = false;
+let rp = null, rpTimer = 0, deciding = null, busy = false, detail = null, detailRef = "", q = "", toastTimer = 0;
+
+const me = () => D ? D.operator : "";
+const color = n => { if (!D) return "#888"; if (n === me()) return "#efe7d4"; const all = [...(D.agents || []), ...(D.workers || [])]; let i = all.indexOf(n);
+  if (i < 0) i = [...String(n)].reduce((a, c) => a + c.charCodeAt(0), 0); return PALETTE[i % PALETTE.length]; };
+const nm = n => n === me() ? "你" : cap(n);
+const AV = {};   // person -> image url, when assets/avatar-N.png exists
+const avatar = n => AV[n] ? `<img src="${AV[n]}" alt="">` : esc(cap(n).slice(0, 1));
+const taskKey = e => (!e.ref || /^\d+$/.test(e.ref) || TALK.has(e.type)) ? "" : (e.root || e.ref);
+const taskBy = r => tasks.find(t => t.root === r);
+const now = () => Date.now() / 1000 + skew;
+
+/* ================= the log, folded into tasks made of step cards ================= */
+function model(evs) {
+  const map = new Map(), order = [];
+  for (const e of evs) {
+    const k = taskKey(e);
+    if (!k) continue;
+    let t = map.get(k);
+    if (!t) { t = {root: k, title: TITLE.get(k) || clean(e.text) || k, owner: e.actor, holder: e.actor, worker: "", goal: PARENT[k] || 0, status: "wait", nodes: [], row: 0, col: 0, tries: 0, stepN: 0, prog: "", ref: e.ref, start: e.ts}; map.set(k, t); order.push(t); }
+    t.last = e.ts; t.ref = e.ref;
+    const x = NOISE.test(e.text || "") ? "" : clean(e.text);
+    const add = (kind, text, o) => { const n = Object.assign({id: "n" + e.id, task: k, kind, who: e.actor, text, ts: e.ts, ref: e.ref, row: t.row}, o); t.nodes.push(n); return n; };
+    switch (e.type) {
+      case "dispatch": t.tries = 1; t.owner = e.actor; t.holder = t.worker = e.target; t.status = "wait"; add("send", `把这件事派给 ${cap(e.target)}`); break;
+      case "redo": t.tries++; t.row++; t.holder = t.worker = e.target; t.status = "wait"; t.stepN = 0; t.prog = ""; break;
+      case "queued": t.status = "wait"; add("send", "记下这件事"); break;
+      case "claim": t.holder = t.worker = e.actor; t.status = "run"; t.stepN = 0; t.prog = ""; add("claim", t.tries > 1 ? `接单，重做第 ${t.tries} 版` : "接单，开始做"); break;
+      case "stop": t.status = "off"; t.holder = ""; t.end = e.ts; add("stop", `${nm(e.actor)} 把这件事停掉了`); break;
+      case "working": case "progress":
+        if (t.status === "off") break;
+        t.holder = e.actor; t.status = "run"; if (!t.worker) t.worker = e.actor;
+        if (x && x !== t.title) { const y = plain(x); if (y) { t.stepN++; t.prog = y; add("step", y, {n: t.stepN}); } }
+        else if (!t.nodes.length || !["claim", "step"].includes(t.nodes[t.nodes.length - 1].kind)) add("claim", "开始做");
+        break;
+      case "review": t.holder = e.target || t.owner; t.status = "rev"; add("review", t.tries > 1 ? `做完了，交回第 ${t.tries} 版` : "做完了，交回检查"); break;
+      case "failed": t.holder = e.target || t.owner; t.status = "bad"; { const why = clean(e.text).replace(/^exit code \d+:?\s*/, ""); add("failed", "没做成" + (why ? "：" + why : t.prog ? "：" + t.prog : "")); } break;
+      case "reject": t.holder = e.target || e.actor; t.status = "back"; add("reject", "打回" + (x ? "：" + x : "")); break;
+      case "needs_you": t.holder = e.target || me(); t.status = "ask"; add("ask", "这个得你拍板" + (x && x !== t.title ? "：" + x : "")); break;
+      case "accept": case "done": case "again": t.status = "ok"; t.holder = ""; t.end = e.ts; add("ok", e.type === "accept" ? "检查通过，收下" : e.type === "again" ? "改完了，再审一轮" : "办完了"); break;
+    }
+  }
+  for (const t of order) {
+    const ns = t.nodes, out = []; t.all = ns; t.folds = 0;
+    const lastReal = ns[ns.length - 1];
+    if (t.status === "run" && lastReal) lastReal.live = true;
+    /* a finished attempt shows its steps as one stacked card; a running one shows them as they come */
+    for (let i = 0; i < ns.length;) {
+      if (ns[i].kind !== "step") { out.push(ns[i++]); continue; }
+      let j = i; while (j < ns.length && ns[j].kind === "step" && ns[j].ref === ns[i].ref) j++;
+      const grp = ns.slice(i, j), liveGrp = t.status === "run" && j === ns.length;
+      const SHOW = 6;     // a chatty worker (Kimi prints every thought) must not turn into fifty cards
+      const keep = grp.length === 1 ? 1 : expanded.has(t.root) ? Math.min(grp.length, SHOW) : liveGrp ? (grp.length > 3 ? 2 : grp.length) : 0, hid = grp.slice(0, grp.length - keep);
+      if (grp.length > 1) t.folds++;
+      if (hid.length) out.push({id: "s" + grp[0].id, task: t.root, kind: "stack", who: grp[0].who, text: keep ? `前面还有 ${hid.length} 步` : `做了 ${hid.length} 步`, deep: keep > 0, sub: hid[hid.length - 1].text, ts: hid[hid.length - 1].ts, ref: grp[0].ref, row: grp[0].row, n: hid.length});
+      out.push(...grp.slice(grp.length - keep)); i = j;
+    }
+    t.nodes = out;
+    const g = (kind, text, who) => { const n = {id: "g" + t.root + t.status + t.tries, task: t.root, kind, who, text, ts: t.last, ref: t.ref, row: t.row, tail: true}; t.nodes.push(n); t.all = [...t.all, n]; };
+    if (t.status === "wait") g("ghost", `等 ${nm(t.holder)} 接单`, t.holder);
+    else if (t.status === "back") g("ghost", `等 ${nm(t.holder)} 重新派出去`, t.holder);
+    else if (["rev", "bad"].includes(t.status)) {
+      if (t.holder === me() && !rp) g("decide", t.status === "rev" ? `${cap(t.worker)} 交回来了，收下还是打回？` : `${cap(t.worker)} 没做成，再派一次还是算了？`, me());
+      else g("ghost", t.status === "rev" ? `等 ${nm(t.holder)} 检查` : `等 ${nm(t.holder)} 决定`, t.holder);
+    }
+    else if (t.status === "ask" && t.holder !== me()) g("ghost", `等 ${nm(t.holder)} 拍板`, t.holder);
+    t.res = resNodes(t); t.nodes.push(...t.res);
+    t.nodes.forEach((n, i) => n.col = i);
+  }
+  return order;
+}
+/* ---- results. One tile per thing a handed-back attempt made, laid out to the right of its row with room around each:
+   a picture or a video is shown as itself; a file written to be read (md, txt, csv) as a page with its own words;
+   any other file as a tile with its type; the answer as a page too, unless it only says "done, saved as …".
+   Whatever you click opens in full inside the app. Nothing made, no tiles. */
+const MEDIA = new Set(["img", "video"]), TW = 240, TH = 135, PW = 300, RGAP = 30, PERLINE = 4, PMAX = 250;
+let RSZ = {}; try { RSZ = JSON.parse(localStorage.getItem("xzt-rsz") || "{}"); } catch (e) {}      // tiles you pulled to another size
+let POS = {}; try { POS = JSON.parse(localStorage.getItem("xzt-pos") || "{}"); } catch (e) {}      // tiles you dragged somewhere else
+let rzAt = 0;
+const PGH = new Map();      // how tall each page's words really are, measured once drawn — a guess leaves either a hole or a cut
+const plainText = s => String(s || "").replace(/^\[\d{4}-\d\d-\d\d \d\d:\d\d\]\s*/, "").replace(/```[a-z]*\n?/g, "").replace(/^#{1,6}\s*/gm, "").replace(/\*\*|`/g, "").replace(/^\s*[-*]\s+/gm, "· ").replace(/\n{2,}/g, "\n").trim();
+const wrapLines = (t, per) => String(t).split("\n").reduce((a, l) => a + Math.max(1, Math.ceil([...l].reduce((w, ch) => w + (ch.charCodeAt(0) < 256 ? .56 : 1), 0) / per)), 0);
+function resNodes(t) {
+  const r = RESULTS[t.ref]; if (!r || !["rev", "ok"].includes(t.status)) return [];
+  const files = (r.files || []).map(f => ({name: f.name, size: f.size, url: fileURL(t.ref, f.name), preview: f.preview}));
+  const text = plainText(r.text), say = text && (!files.length || text.length > 80);      // a one-line "saved as x.md" next to x.md itself says nothing
+  const full = say ? (r.log ? {name: "回答.md", url: fileURL(t.ref, "output.txt"), as: "md"} : {name: "回答.md", text: r.text, as: "md"}) : null;
+  const isPdf = f => kindOf(f.name) === "pdf";
+  const order = [...files.filter(f => MEDIA.has(kindOf(f.name))), ...files.filter(f => f.preview), ...files.filter(isPdf), ...files.filter(f => !MEDIA.has(kindOf(f.name)) && !f.preview && !isPdf(f))];
+  const set = [...order, ...(full ? [full] : [])];
+  const mk = (f, i, shape) => { const n = Object.assign({id: "r" + t.ref + ":" + i, task: t.root, kind: "res", who: t.worker || t.owner, text: f.name, ts: t.last, ref: t.ref, row: t.row, file: f, set, at: i}, shape), z = RSZ[n.id]; n.dw = n.w; n.dh = n.h;       // its place in the row is kept at its own size, so pulling one tile never shoves the others
+    if (z) { n.w = z[0]; n.h = z[1]; if (n.form === "page" || n.form === "say") n.fit = (PGH.get(n.id) || 1e9) + 30 <= n.h - 23; } return n; };
+  const page = (i, guess) => { const m = PGH.get("r" + t.ref + ":" + i), want = m ? m + 30 : guess; return {w: PW, h: 23 + Math.round(clamp(want, 48, PMAX)), fit: want <= PMAX}; };
+  const out = order.map((f, i) => {
+    if (MEDIA.has(kindOf(f.name))) return mk(f, i, {w: TW, h: 23 + TH, form: kindOf(f.name)});
+    if (f.preview) { const L = kindOf(f.name) === "csv" ? f.preview.trim().split("\n").length * 1.4 : wrapLines(f.preview.replace(/\n{2,}/g, "\n"), 21) * 1.25; return mk(f, i, {...page(i, 34 + L * 20), form: "page"}); }
+    if (isPdf(f)) return mk(f, i, {w: 250, h: 23 + 354, form: "pdf"});       // its first page, as a page
+    return mk(f, i, {w: 150, h: 23 + 104, form: "file"});
+  });
+  if (full) out.push(mk(full, set.length - 1, {...page(set.length - 1, 30 + wrapLines(text, 21) * 20), form: "say", body: text}));
+  return out;
+}
+const RICON = {img: `<rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="6" cy="7" r="1.1"/><path d="M3 12l3.5-3 2.5 2 2-1.5 2 2"/>`, video: `<rect x="2" y="3" width="12" height="10" rx="2"/><path d="M7 6.2v3.6l3-1.8z"/>`,
+  page: `<path d="M3 4h10M3 8h10M3 12h6"/>`, pdf: `<path d="M4.5 2h5l2.5 2.5V14h-8z"/><path d="M9.5 2v2.5H12M6 8h4M6 10.5h4"/>`, say: `<path d="M3 3.5h10v7H7.5L5 13v-2.5H3z"/>`, file: `<path d="M4.5 2h5l2.5 2.5V14h-8z"/><path d="M9.5 2v2.5H12"/>`};
+function resHTML(n) {
+  const f = n.file, id = fileSet("res:" + n.ref, n.set), hit = `data-fs="${esc(id)}" data-fi="${n.at}"`;
+  const label = ["n", "s", "e", "w", "ne", "nw", "sw", "se"].map(d => `<i class="rz" data-d="${d}"${d === "se" ? ` title="拖边或角拉大拉小，双击还原"` : ""}></i>`).join("") + `<div class="rl"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${RICON[n.form]}</svg><span data-raw>${esc(n.form === "say" ? cap(n.who) + " 的回答" : f.name)}</span></div>`;
+  if (n.form === "img") return label + `<div class="rb" ${hit} style="background-image:url('${esc(f.url)}')"></div>`;
+  if (n.form === "video") return label + `<div class="rb" ${hit}><video src="${esc(f.url)}#t=0.5" preload="metadata" muted></video><span class="play">▶</span></div>`;
+  if (n.form === "page") return label + `<div class="rb page${n.fit ? " fit" : ""}" ${hit}><div class="pg" data-raw>${kindOf(f.name) === "md" ? mdLite(f.preview) : kindOf(f.name) === "csv" ? csvTable(f.preview) : `<pre>${esc(f.preview)}</pre>`}</div></div>`;
+  if (n.form === "pdf") return label + `<div class="rb pdf" ${hit}><iframe src="${esc(f.url)}#toolbar=0&navpanes=0&scrollbar=0&view=FitH" title="${esc(f.name)}" tabindex="-1" loading="lazy"></iframe></div>`;
+  if (n.form === "say") return label + `<div class="rb page${n.fit ? " fit" : ""}" ${hit}><div class="pg say" data-raw>${esc(n.body)}</div></div>`;
+  return label + `<div class="rb file" ${hit}><b>${esc(EXT(f.name).toUpperCase().slice(0, 5) || "?")}</b><em>${esc(fsize(f.size) || "点开看")}</em></div>`;
+}
+/* a tile is yours to arrange: drag it anywhere, pull any edge or corner to size it, double-click an edge to put it back.
+   A plain click (no movement) still opens it. */
+document.addEventListener("pointerdown", ev => {
+  if (ev.button) return; const d = ev.target.closest(".node.k-res"); if (!d) return;
+  const id = d.dataset.node, n = NODE.get(id); if (!n) return; ev.stopPropagation();
+  const hd = ev.target.closest(".rz"), dir = hd ? hd.dataset.d : "", x0 = ev.clientX, y0 = ev.clientY, w0 = n.w, h0 = n.h, px0 = n.x - n.ox, py0 = n.y - n.oy;
+  let moved = false, raf = 0; if (hd) ev.preventDefault();
+  const mv = e => {
+    if (!moved && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) < 4) return;
+    if (!moved) { moved = true; d.classList.add("drag"); document.body.classList.add("tiling"); }
+    const dx = (e.clientX - x0) / cam.s, dy = (e.clientY - y0) / cam.s; rzAt = Date.now();
+    if (!dir) POS[id] = [Math.round(px0 + dx), Math.round(py0 + dy)];
+    else {
+      const w = Math.round(clamp(dir.includes("e") ? w0 + dx : dir.includes("w") ? w0 - dx : w0, 120, 1600)), h = Math.round(clamp(dir.includes("s") ? h0 + dy : dir.includes("n") ? h0 - dy : h0, 80, 1600));
+      RSZ[id] = [w, h];
+      if (dir.includes("w") || dir.includes("n") || POS[id]) POS[id] = [Math.round(px0 + (dir.includes("w") ? w0 - w : 0)), Math.round(py0 + (dir.includes("n") ? h0 - h : 0))];
+    }
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
+  };
+  const up = () => { removeEventListener("pointermove", mv, true); removeEventListener("pointerup", up, true); removeEventListener("pointercancel", up, true); d.classList.remove("drag"); document.body.classList.remove("tiling");
+    if (moved) { rzAt = Date.now(); try { localStorage.setItem("xzt-rsz", JSON.stringify(RSZ)); localStorage.setItem("xzt-pos", JSON.stringify(POS)); } catch (e) {} render(); } };
+  addEventListener("pointermove", mv, true); addEventListener("pointerup", up, true); addEventListener("pointercancel", up, true);
+}, true);
+document.addEventListener("dblclick", ev => { const h = ev.target.closest(".rz"); if (!h) return; ev.stopPropagation(); const id = h.closest(".node").dataset.node; delete RSZ[id]; delete POS[id]; rzAt = Date.now();
+  try { localStorage.setItem("xzt-rsz", JSON.stringify(RSZ)); localStorage.setItem("xzt-pos", JSON.stringify(POS)); } catch (e) {} render(); }, true);
+function line(t) {
+  const h = nm(t.holder);
+  switch (t.status) {
+    case "wait": return `等 ${h} 接单`;
+    case "run": return `${h} 在做` + (t.prog ? `：${t.prog}` : "");
+    case "rev": return `等 ${h} 检查`;
+    case "bad": return `没做成，等 ${h} 决定`;
+    case "back": return `打回了，等 ${h} 重派`;
+    case "ask": return `等 ${h} 拍板`;
+    case "off": return "停掉了";
+    default: return "办完了";
+  }
+}
+
+/* ================= keyed DOM sync ================= */
+function sync(parent, items, make, update) {
+  const have = new Map([...parent.children].map(n => [n.dataset.id, n])), fresh = [];
+  for (const it of items) {
+    let n = have.get(it.id);
+    if (!n) { n = make(it); n.dataset.id = it.id; parent.appendChild(n); fresh.push([n, it]); } else have.delete(it.id);
+    update(n, it);
+  }
+  for (const n of have.values()) n.remove();
+  return fresh;
+}
+
+/* ================= drawing ================= */
+/* what the lead is doing while splitting a main task: the last few lines they said, newest with a spinner.
+   Once pieces are handed out only a line said after the last hand-out stays (they are still at it). */
+function leadTrail(n) {
+  if (n.stopped || !n.steps.length || (n.total && (!n.fresh || n.done === n.total))) return "";   // whoever wrote steps is the one splitting, lead named or not
+  const ls = n.total ? n.steps.slice(-1) : n.steps.slice(-4);
+  return `<div class="gs">${ls.map((s, i) => `<p class="${i === ls.length - 1 ? "now" : ""}">${i === ls.length - 1 ? `<span class="spin"></span>` : `<i></i>`}<span data-raw>${esc(s.text)}</span><time>${hm(s.ts)}</time></p>`).join("")}</div>`;
+}
+function nodeHTML(n, t) {
+  if (n.kind === "goal") return `<div class="nh"><span class="av" style="background:${color(n.who)}">${avatar(n.who)}</span><b>${n.lead ? esc(nm(n.owner)) + " → " + esc(cap(n.lead)) + " 分工" : esc(nm(n.who))}</b><em style="--k:${n.stopped ? "var(--mute)" : "var(--acc)"}">${n.stopped ? "已停" : "主任务"}</em></div><div class="gt" data-raw>${esc(n.text)}</div><div class="gp"><i style="width:${n.total ? Math.round(n.done / n.total * 100) : 0}%"></i></div>${n.files && n.files.length ? `<div class="gf">${(fileSet("goal:" + n.gid, n.files.map(f => ({name: f.name, size: f.size, url: fileURL(f.tid, f.name)}))), n.files.slice(0, 5).map((f, i) => kindOf(f.name) === "img" ? `<span data-fs="goal:${n.gid}" data-fi="${i}" title="${esc(f.name)}" style="background-image:url('${esc(fileURL(f.tid, f.name))}')"></span>` : `<span data-fs="goal:${n.gid}" data-fi="${i}" title="${esc(f.name)}">${esc(EXT(f.name).toUpperCase().slice(0, 4))}</span>`).join(""))}${n.files.length > 5 ? `<span data-fs="goal:${n.gid}" data-fi="5">+${n.files.length - 5}</span>` : ""}</div>` : ""}${leadTrail(n)}<div class="nf">${n.stopped ? `停掉了 · ${hm(n.stopped)}` + (n.total ? ` · 办完 ${n.done} / ${n.total}` : "") : n.total ? `${n.done} / ${n.total} 件子任务办完` : n.lead ? (n.steps.length ? `${esc(cap(n.lead))} 在拆 · 已经 ${n.steps.length} 步` : `<span class="spin"></span>${esc(cap(n.lead))} ${n.seen ? "看到了，在想怎么拆" : "还没看到"}`) : "还没有子任务，在下面派第一件"}${!n.stopped && !(n.total && n.done === n.total) ? `<u class="stopb${sureStop === "g" + n.gid ? " sure" : ""}" data-stop="g${n.gid}">${sureStop === "g" + n.gid ? "确定停掉？再点一下" : "停掉"}</u>` : ""}</div>`;
+  if (n.kind === "sum") return n.stopped ? `<div class="sumc"><b>■</b><span>停了</span></div>` : `<div class="sumc${n.done === n.total ? " all" : ""}"><b>${n.done === n.total ? "✓" : n.done + "/" + n.total}</b><span>${n.done === n.total ? "全部办完" : "汇总"}</span></div>`;
+  if (n.kind === "res") return resHTML(n);
+  const c = color(n.who), K = KIND[n.kind] || ["", ""];
+  /* what people and workers wrote is content: marked data-raw so the English switch leaves it alone */
+  const cut = n.text.indexOf("："), body = n.kind === "step" ? `<span data-raw>${esc(n.text)}</span>` : ["reject", "failed"].includes(n.kind) && cut > 0 ? `${esc(n.text.slice(0, cut + 1))}<span data-raw>${esc(n.text.slice(cut + 1))}</span>` : esc(n.text);
+  const label = n.kind === "step" ? `第 ${n.n} 步` : n.kind === "stack" ? `${n.n} 步` : K[0];
+  const head = `<div class="nh"><span class="av" style="background:${c}">${avatar(n.who)}</span><b>${esc(nm(n.who))}</b><em style="--k:${K[1] || c}">${label}</em></div>`;
+  if (n.kind === "decide") {
+    const d = deciding && deciding.root === t.root;
+    return head + `<div class="nb" style="-webkit-line-clamp:3">${esc(n.text)}</div>` + (d
+      ? (deciding.mode === "again"
+        ? `<textarea data-note="${esc(t.root)}" placeholder="上一轮每条你怎么处理的：改了哪几条，哪几条不改、为什么"></textarea><div class="btns"><button class="btn" data-act="cancel">取消</button><button class="btn pri" data-act="again" data-root="${esc(t.root)}">发去复核</button></div>`
+        : `<textarea data-note="${esc(t.root)}" placeholder="哪里不对？下一版只会看到这句话，写具体点"></textarea><div class="btns"><button class="btn" data-act="cancel">取消</button><button class="btn pri" data-act="redo" data-root="${esc(t.root)}">发回去重做</button></div>`)
+      : `<div class="btns"><button class="btn pri" data-act="ok" data-root="${esc(t.root)}">${t.status === "rev" ? "收下" : "算了，就这样"}</button><button class="btn" data-act="ask" data-root="${esc(t.root)}">${t.status === "rev" ? "打回重做" : "再派一次"}</button>${canAgain(t) ? `<button class="btn" data-act="againask" data-root="${esc(t.root)}">改完了，再审一轮</button>` : ""}</div>`);
+  }
+  const foot = n.live ? `<i class="spin"></i><span data-since="${n.ts}" data-pre="正在做 · "></span>`
+    : n.kind === "ghost" ? `<span data-since="${n.ts}" data-pre="已经等了 "></span>` : hms(n.ts);
+  if (n.kind === "stack") return head + `<div class="nb"><b>${esc(n.text)}</b><br><span>最后一步：<span data-raw>${esc(n.sub)}</span></span></div><div class="nf">${n.deep ? "点开，在右边看全部" : "点开，看最近几步"}</div>`;
+  return head + `<div class="nb">${body}</div><div class="nf">${foot}</div>`;
+}
+
+function render() {
+  if (!D) return;
+  tasks = model(rp ? EV.slice(0, rp.i + 1) : EV);
+  if (sel && !taskBy(sel)) { sel = ""; selNode = ""; }
+  NODE.clear(); ALLN.clear();
+  /* a main task (goal) sits on the left, its sub-tasks fan out to the right and meet again at the end */
+  const byGoal = new Map(GOALS.filter(g => !rp || "g" + g.id === scope || g.ts <= (EV[rp.i] ? EV[rp.i].ts : 0)).map(g => [g.id, {goal: g, tasks: [], ts: g.ts}]));
+  groups = [];
+  for (const t of tasks) { const g = byGoal.get(t.goal); if (g) g.tasks.push(t); else { t.goal = 0; groups.push({tasks: [t], ts: t.start}); } }
+  groups.push(...byGoal.values()); groups.sort((a, b) => a.ts - b.ts);
+  if (scope === null || (scope && scope !== "new" && !groups.some(g => gkey(g) === scope))) {      // first visit, or the open one is gone
+    const pool = groups.filter(g => !lab(gkey(g)).archived), live = [...pool].reverse().find(g => g.tasks.some(t => t.status !== "ok") || g.goal && !g.tasks.length);
+    scope = pool.length ? gkey(live || pool[pool.length - 1]) : "";
+  }
+  shown = !scope ? groups.filter(g => !lab(gkey(g)).archived) : groups.filter(g => gkey(g) === scope);
+  const vt = shown.flatMap(g => g.tasks);
+  for (const t of tasks) for (const n of t.all) ALLN.set(n.id, n);
+  const extra = [], xedges = [];
+  let y = PY;
+  for (const gr of shown) {
+    const ox = gr.goal ? PX + MW + FAN : PX, y0 = y;
+    for (const t of gr.tasks) {
+      t.x0 = ox; t.y = y; let mr = 0, mc = 0;
+      let cx = ox, bottom = 0, right = ox;
+      for (const n of t.nodes) { if (n.kind === "res") continue; n.x = cx; cx += W + GX; n.y = y + HEAD + n.row * ROW; mr = Math.max(mr, n.row); mc = Math.max(mc, n.col); bottom = Math.max(bottom, n.row * ROW + H); right = n.x + W; NODE.set(n.id, n); }
+      t.endNode = null;
+      if (t.res && t.res.length) {
+        const top = y + HEAD + t.row * ROW - 23, x0 = cx + 10; let lx = x0, ly = top, lh = 0, k = 0;
+        t.res.forEach(n => {
+          n.ox = x0; n.oy = top; const o = POS[n.id];
+          if (k && k % PERLINE === 0) { lx = x0; ly += lh + 34; lh = 0; }
+          n.x = lx; n.y = ly; lx += n.dw + RGAP; lh = Math.max(lh, n.dh); k++;        // every tile keeps its slot; one you moved just is not in it
+          if (o) { n.x = x0 + o[0]; n.y = top + o[1]; }
+          right = Math.max(right, n.x + n.w); bottom = Math.max(bottom, n.y + n.h - (y + HEAD)); NODE.set(n.id, n);
+          if (!t.endNode || n.x + n.w > t.endNode.x + t.endNode.w) t.endNode = n;
+        });
+      }
+      t.h = HEAD + Math.max(mr * ROW + H, bottom); t.w = right - ox; y += t.h + (gr.goal ? 40 : GAP);
+    }
+    gr.x = PX; gr.y = y0;
+    if (!gr.goal) { gr.w = gr.tasks[0].w; gr.h = gr.tasks[0].h; continue; }
+    const ts = gr.tasks, done = ts.filter(t => t.status === "ok").length;
+    const ys = ts.flatMap(t => t.nodes.map(n => n.y)), mid = ys.length ? (Math.min(...ys) + Math.max(...ys) + H) / 2 : y0 + HEAD + MH / 2;
+    const gn = {id: "G" + gr.goal.id, gid: gr.goal.id, kind: "goal", who: gr.goal.lead || gr.goal.owner, owner: gr.goal.owner, lead: gr.goal.lead || "", stopped: gr.goal.stopped || 0, live: !!gr.goal.lead && !ts.length && !gr.goal.stopped, brief: gr.goal.brief || "", steps: gr.goal.steps || [], files: gr.goal.files || [], seen: !!gr.goal.seen, fresh: (gr.goal.steps || []).length > 0 && gr.goal.steps[gr.goal.steps.length - 1].ts > Math.max(0, ...ts.map(t => t.start)), text: gr.goal.title, x: PX, y: mid - MH / 2, w: MW, h: MH, done, total: ts.length, ts: gr.goal.ts};
+    extra.push(gn); NODE.set(gn.id, gn); gr.node = gn;
+    let right = PX + MW;
+    for (const t of ts) { xedges.push({id: "eg" + t.root, a: gn, b: t.nodes[0], cls: t.status === "ok" ? "done" : t.status === "run" ? "hot" : ""}); right = Math.max(right, t.x0 + t.w); }
+    if (ts.length > 1 || done) {
+      const sn = {id: "S" + gr.goal.id, gid: gr.goal.id, kind: "sum", who: gr.goal.owner, x: right + FAN, y: mid - 48, w: 96, h: 96, done, total: ts.length, stopped: gr.goal.stopped || 0};
+      extra.push(sn); NODE.set(sn.id, sn); right = sn.x + sn.w;
+      for (const t of ts) xedges.push({id: "es" + t.root, a: t.endNode || t.nodes[t.nodes.length - 1], b: sn, cls: t.status === "ok" ? "done" : "dim"});
+    }
+    if (!ts.length) y = y0 + HEAD + MH + 40;
+    gr.w = right - PX; gr.h = Math.max(y - 40 - y0, MH + HEAD); y = y0 + gr.h + GAP + 14;
+  }
+
+  /* task titles */
+  const freshHeads = sync($("heads"), vt.map(t => ({id: "h" + t.root, t})), () => { const d = document.createElement("div"); d.className = "head"; return d; }, (d, {t}) => {
+    const sig = [t.title, t.status, line(t), t.y, t.x0, sel === t.root, t.end || "", t.folds, expanded.has(t.root)].join("|");
+    if (d._s === sig) return; d._s = sig;
+    d.style.left = t.x0 + "px"; d.style.top = t.y + "px"; d.style.setProperty("--s", SCOL[t.status]);
+    d.classList.toggle("on", sel === t.root); d.classList.toggle("sub", !!t.goal); d.dataset.task = t.root;
+    const sc = sceneOf(t);
+    d.innerHTML = `<b data-raw>${esc(t.title)}</b><span class="chip">${esc(line(t))}</span>${sc ? `<span class="chip sc">${esc(sc.name)}${sc.round > 1 ? ` · 第 ${sc.round} 轮` : ""}</span>` : ""}<span>${esc(nm(t.owner))} 派出 · ${hm(t.start)}${t.end ? " · 用时 " + dur(t.end - t.start) : ""}${t.tries > 1 ? ` · 第 ${t.tries} 版` : ""}</span>` + (t.folds ? `<button class="hx" data-expand="${esc(t.root)}">${expanded.has(t.root) ? "收起步骤" : "展开每一步"}</button>` : "");
+  });
+
+  /* step cards */
+  const all = [...vt.flatMap(t => t.nodes.map(n => ({id: n.id, n, t}))), ...extra.map(n => ({id: n.id, n, t: null}))];
+  const freshNodes = sync($("nodes"), all, () => document.createElement("div"), (d, {n, t}) => {
+    const html = nodeHTML(n, t), cls = `node k-${n.kind}` + (n.kind === "ghost" || n.kind === "decide" ? " " + n.kind : "") + (n.live ? " live" : "") + (selNode === n.id || n.kind === "goal" && ctx === n.gid ? " sel" : "");
+    if (d._h !== html) { const ta = d.querySelector("textarea"), v = ta && ta.value; d.innerHTML = html; d._h = html; const tb = d.querySelector("textarea"); if (tb && v) tb.value = v; }
+    if (d._c !== cls) { d.className = cls + (d.classList.contains("pop") ? " pop" : "") + (d.classList.contains("arrive") ? " arrive" : ""); d._c = cls; }
+    d.style.left = n.x + "px"; d.style.top = n.y + "px"; d.style.setProperty("--c", color(n.who)); d.dataset.node = n.id; d.title = n.kind === "decide" ? "" : n.text;
+    if (n.kind === "res") { d.style.width = n.w + "px"; d.style.height = n.h + "px"; } else if (d.style.width) { d.style.width = ""; d.style.height = ""; }
+  });
+  let remeasure = false;      // pages size themselves to what they hold
+  for (const d of $("nodes").querySelectorAll(".node.k-res .pg")) { const id = d.closest(".node").dataset.node, h = d.scrollHeight; if (h && PGH.get(id) !== h) { PGH.set(id, h); remeasure = true; } }
+  if (remeasure) requestAnimationFrame(render);
+
+  /* connectors */
+  const edges = [];
+  for (const t of vt) for (let i = 1; i < t.nodes.length; i++) { if (t.nodes[i].kind === "res" && t.nodes[i - 1].kind === "res") continue; edges.push({id: "e" + t.nodes[i].id, a: t.nodes[i - 1], b: t.nodes[i]}); }
+  edges.push(...xedges);
+  const freshEdges = new Map(sync($("edges"), edges, () => document.createElementNS(NS, "path"), (p, {a, b, cls}) => {
+    const x1 = a.x + (a.w || W), y1 = a.y + (a.h || H) / 2, x2 = b.x, y2 = b.y + (b.h || H) / 2, dx = cls !== undefined ? Math.max(46, (x2 - x1) * .55) : (y1 === y2 ? .5 : .85) * GX;
+    const dstr = `M${x1} ${y1}C${x1 + dx} ${y1},${x2 - dx} ${y2},${x2} ${y2}`;
+    if (p._d !== dstr) { p.setAttribute("d", dstr); p._d = dstr; }
+    if (cls !== undefined) { p.setAttribute("class", "edge x " + cls); p.style.stroke = cls === "hot" ? color(b.who) : ""; return; }
+    const flow = b.live || b.tail, col = flow ? color(b.who) : b.kind === "ok" ? "rgba(95,211,162,.55)" : b.kind === "reject" ? "rgba(242,184,92,.55)" : b.kind === "failed" ? "rgba(255,123,123,.55)" : "";
+    p.setAttribute("class", "edge" + (flow ? " flow" : "")); p.style.stroke = col;
+  }).map(([p, it]) => [it.b.id, p]));
+
+  /* motion: a new step travels along its connector, then the card lands */
+  if (first) {
+    for (const [d, {n}] of freshNodes) { d.classList.add("pop"); d.style.animationDelay = Math.min(900, n.col * 45 + 60) + "ms"; d.addEventListener("animationend", () => { d.classList.remove("pop"); d.style.animationDelay = ""; }, {once: true}); }
+    for (const [d] of freshHeads) { d.classList.add("pop"); d.addEventListener("animationend", () => d.classList.remove("pop"), {once: true}); }
+  } else if (freshNodes.length) {
+    const many = freshNodes.length > 5; let j = 0, lastN = null;
+    for (const [d, {n}] of freshNodes) {
+      if (seen.has(n.id)) continue;
+      const delay = many ? j * 50 : j * 430, p = freshEdges.get(n.id), c = color(n.who);
+      if (p && !many) { travel(p, c, delay); }
+      d.classList.add("pop"); d.style.animationDelay = (delay + (p && !many ? 400 : 0)) + "ms";
+      d.addEventListener("animationend", ev => { if (ev.animationName !== "pop") return; d.classList.remove("pop"); d.style.animationDelay = ""; if (!many) { d.classList.add("arrive"); setTimeout(() => d.classList.remove("arrive"), 950); } }, {once: false});
+      j++; lastN = n;
+    }
+    for (const [d] of freshHeads) { d.classList.add("pop"); d.addEventListener("animationend", () => d.classList.remove("pop"), {once: true}); }
+    if (lastN && follow && view === "canvas") ensure(lastN);
+  }
+  for (const {id} of all) seen.add(id);
+
+  drawSide(); drawBar();
+  $("empty").hidden = shown.length > 0 || !!rp;
+  const eh = scope === "new" && groups.length ? `<div><b>新的一件事</b>在下面说你想要什么。<br>交给主助手来拆，或者自己点一个工人；它一开工，这张画布上就会长出卡片。</div>` : `<div><b>画布还是空的</b>在下面写一句话，派给一个工人。<br>他接单、每做一步、交回来，都会在这里长出一张卡片。</div>`;
+  if ($("empty")._h !== eh) { $("empty").innerHTML = eh; $("empty")._h = eh; }
+  if (drOpen()) drawDrawer();
+  first = false;
+}
+
+function travel(path, c, delay) {
+  const len = path.getTotalLength();
+  path.style.strokeDasharray = len; path.style.strokeDashoffset = len; path.style.animation = "none";
+  const a = path.animate([{strokeDashoffset: len}, {strokeDashoffset: 0}], {duration: 460, delay, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards"});
+  a.onfinish = () => { a.cancel(); path.style.strokeDasharray = ""; path.style.strokeDashoffset = ""; path.style.animation = ""; };
+  const dot = document.createElementNS(NS, "circle");
+  dot.setAttribute("r", 4.5); dot.setAttribute("fill", c); dot.style.filter = `drop-shadow(0 0 7px ${c})`; dot.style.opacity = 0;
+  $("fx").appendChild(dot);
+  const t0 = performance.now() + delay;
+  (function f(t) {
+    const p = (t - t0) / 460;
+    if (p < 0) return requestAnimationFrame(f);
+    if (p >= 1 || !path.isConnected) return dot.remove();
+    const e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2, pt = path.getPointAtLength(len * e);
+    dot.setAttribute("cx", pt.x); dot.setAttribute("cy", pt.y); dot.style.opacity = 1;
+    requestAnimationFrame(f);
+  })(performance.now());
+}
+
+function drawSide() {
+  const hit = t => !q || t.title.toLowerCase().includes(q) || (t.worker || "").includes(q) || t.owner.includes(q);
+  const tops = groups.map(g => g.goal ? {g, done: !!g.goal.stopped || g.tasks.length > 0 && g.tasks.every(t => t.status === "ok" || t.status === "off"), last: Math.max(g.goal.ts, ...g.tasks.map(t => t.last)), show: !q || g.goal.title.toLowerCase().includes(q) || g.tasks.some(hit)}
+                                      : {t: g.tasks[0], done: g.tasks[0].status === "ok" || g.tasks[0].status === "off", last: g.tasks[0].last, show: hit(g.tasks[0])}).filter(x => x.show).sort((a, b) => b.last - a.last);
+  for (const x of tops) { x.key = x.g ? "g" + x.g.goal.id : "t" + x.t.root; x.pin = lab(x.key).pinned || 0; x.arch = !!lab(x.key).archived; }
+  const live = tops.filter(x => !x.arch), pinned = live.filter(x => x.pin).sort((a, b) => a.pin - b.pin), arch = tops.filter(x => x.arch);
+  const open = live.filter(x => !x.done && !x.pin), done = live.filter(x => x.done && !x.pin);
+  const more = k => `<span class="more" role="button" data-more="${esc(k)}" title="新建、改名、置顶、归档"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg></span>`;
+  const name = (k, title) => renaming === k ? `<input class="rn" data-rn="${esc(k)}" value="${esc(title)}" maxlength="120" spellcheck="false">` : `<b data-raw>${esc(title)}</b>`;
+  /* a task has its status dot on the left and when it finished (or where it stands) on the right; a main task is a
+     folder with how many of its pieces are done. Hovering a row swaps the right side for the "…" menu. */
+  const tip = t => t.status === "ok" ? `${cap(t.worker || t.owner)} 做的 · ${hm(t.end)}` : line(t);
+  const row1 = (t, sub) => `<button class="trow s-${t.status}${sub ? (sel === t.root ? " on" : "") + " sub" : scope === "t" + t.root ? " on" : ""}" data-task="${esc(t.root)}" data-key="t${esc(t.root)}" style="--s:${SCOL[t.status]}" title="${esc(tip(t))}"><i class="st"></i>${name("t" + t.root, t.title)}${sub ? "" : `<em>${t.status === "ok" ? hm(t.end) : esc(SHORT[t.status] || "")}</em>`}${more("t" + t.root)}</button>`;
+  const row = x => { if (x.t) return row1(x.t);
+    const g = x.g, okN = g.tasks.filter(t => t.status === "ok").length, on = scope === "g" + g.goal.id, kids = g.tasks.filter(t => !q || hit(t) || g.goal.title.toLowerCase().includes(q)), openK = on || !!q || !x.done;
+    const tipG = g.goal.stopped ? "主任务 · 停掉了" : `主任务 · ${g.tasks.length ? `${okN}/${g.tasks.length} 办完` : g.goal.lead ? `等 ${cap(g.goal.lead)} 拆` : "还没有子任务"}`;
+    return `<div class="grp"><button class="trow goal${on ? " on" : ""}" data-goal="${g.goal.id}" data-key="g${g.goal.id}" title="${esc(tipG)}"><svg class="fold" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 4.2c0-.7.5-1.2 1.2-1.2h3l1.4 1.6H13c.7 0 1.2.5 1.2 1.2v6c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/></svg>${name("g" + g.goal.id, g.goal.title)}<em>${g.goal.stopped ? "停了" : okN + "/" + g.tasks.length}</em>${more("g" + g.goal.id)}</button>` +
+      (openK ? `<div class="kids">${kids.map(t => row1(t, true)).join("") || `<div class="none" style="padding:6px 12px">${g.goal.stopped ? "停掉了" : g.goal.lead ? `等 ${esc(cap(g.goal.lead))} 拆` : "还没分出去"}</div>`}</div>` : "") + `</div>`; };
+  const html = `<button class="trow tool${scope === "new" ? " on" : ""}" data-scope="new"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg><b>新的一件事</b></button>` +
+    `<button class="trow tool${scope === "" ? " on" : ""}" data-scope=""><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/></svg><b>全部</b><em>${live.length}</em></button>` +
+    (pinned.length ? `<div class="sec"><span>置顶</span><span>${pinned.length}</span></div>` + pinned.map(row).join("") : "") +
+    `<div class="sec"><span>在办</span><span>${open.length}</span></div>` + (open.map(row).join("") || `<div class="none">${q ? "没找到" : "现在没有在办的事"}</div>`) +
+    (done.length ? `<div class="sec"><span>办完</span><span>${done.length}</span></div>` + done.slice(0, 40).map(row).join("") : "") +
+    (arch.length ? `<button class="sec fold" data-arch><span>已归档</span><svg class="chev${showArch || q ? " open" : ""}" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg><s></s><span>${arch.length}</span></button>` + (showArch || q ? arch.map(row).join("") : "") : "");
+  if ($("lists")._h !== html && !(renaming && $("lists").querySelector(".rn") && $("lists")._rn === renaming)) {      // never redraw under a name being typed
+    $("lists").innerHTML = html; $("lists")._h = html; $("lists")._rn = renaming;
+    const inp = $("lists").querySelector(".rn"); if (inp) { inp.focus(); inp.select(); }
+  }
+
+  const doing = new Map(); for (const t of tasks) if (t.status === "run") doing.set(t.holder, t);
+  const waiting = new Map(); for (const t of tasks) if (["rev", "bad", "ask", "back"].includes(t.status) && !waiting.has(t.holder)) waiting.set(t.holder, t);
+  const leading = new Map(); for (const g of groups) if (g.goal && g.goal.lead && !g.goal.stopped) { const st = g.goal.steps || [], open = g.tasks.some(t => t.status !== "ok");
+    if (!g.tasks.length || open && st.length && st[st.length - 1].ts > Math.max(...g.tasks.map(t => t.start))) leading.set(g.goal.lead, g.goal); }
+  const ppl = [me(), ...(D.agents || []), ...(D.workers || [])];
+  const ph = ppl.map(n => { const t = doing.get(n), w = waiting.get(n), role = n === me() ? "你" : (D.workers || []).includes(n) ? "工人" : "助手";
+    const ld = leading.get(n);
+    return `<button class="prow" data-person="${esc(n)}"><span class="pav${t || ld ? " busy" : ""}" style="background:${color(n)}">${avatar(n)}</span><div><b>${esc(cap(n))}</b><span>${esc(t ? "在做 · " + t.title : ld ? "在拆 · " + ld.title : w ? "手里有一件要" + (w.status === "rev" ? "检查" : "决定") + " · " + w.title : role + " · 空着")}</span></div></button>`; }).join("");
+  if ($("people")._h !== ph) { $("people").innerHTML = ph; $("people")._h = ph; }
+
+  const asks = (D.open_asks || []).filter(a => a.from !== me() && (a.to === me() || a.to.startsWith("#") && ((D.rooms || {})[a.to.slice(1)] || []).includes(me()))).length;
+  $("askBadge").hidden = !asks; $("askBadge").textContent = asks;
+  const lastTs = EV.length ? EV[EV.length - 1].ts : 0;
+  $("conn").className = "live"; $("conn").textContent = D.demo ? "演示数据" : "已连上信箱";
+}
+function drawBar() {
+  const open = tasks.filter(t => t.status !== "ok").length, done = tasks.length - open;
+  const cur = scope && scope !== "new" && !rp ? groups.find(g => gkey(g) === scope) : null;
+  const curSub = cur ? (cur.goal ? (cur.tasks.length ? `主任务 · ${cur.tasks.filter(t => t.status === "ok").length}/${cur.tasks.length} 办完` : cur.goal.stopped ? "停掉了" : cur.goal.lead ? `${cap(cur.goal.lead)} 在拆` : "还没有子任务") : line(cur.tasks[0])) : "";
+  $("crumb").innerHTML = view === "chat" ? "群聊" : rp ? `回放<span>${scope && scope !== "new" ? "只放这张画布 · " : ""}再点一下「回放」停下</span>` : scope === "new" ? `新的一件事<span>还没开始</span>`
+    : cur ? `<b data-raw>${esc(cur.goal ? cur.goal.title : cur.tasks[0].title)}</b><span>${esc(curSub)}</span>` : `全部<span>${open} 件在办 · ${done} 件办完</span>`;
+  $("tools").hidden = view !== "canvas";
+  $("replay").classList.toggle("on", !!rp); $("replay").textContent = rp ? "停" : "回放"; $("replay").hidden = EV.length < 2;
+  $("follow").classList.toggle("on", follow);
+  const ws = D.workers || [];
+  const opts = `<optgroup label="说需求，让主助手来拆、来分">` + (D.agents || []).map(a => `<option value="lead:${esc(a)}">交给 ${esc(cap(a))} 来分</option>`).join("") + `</optgroup><optgroup label="自己选人，直接派">` + ws.map(w => `<option value="${esc(w)}">${esc(cap(w))}</option>`).join("") + `</optgroup>`;
+  if ($("to")._h !== opts) { const v = $("to").value || (SET.mode === "direct" ? ws[0] : "lead:" + (SET.lead && (D.agents || []).includes(SET.lead) ? SET.lead : (D.agents || [])[0])); $("to").innerHTML = opts; $("to")._h = opts; if (v) $("to").value = v; }
+  const lead = $("to").value.startsWith("lead:") ? $("to").value.slice(5) : "";
+  $("composer").hidden = !ws.length || !!rp;
+  const copts = `<option value="0">单独一件事</option>` + GOALS.map(g => `<option value="${g.id}">挂在「${esc(g.title)}」下面</option>`).join("") + `<option value="new">＋ 新开一个主任务</option>`;
+  if ($("ctx")._h !== copts) { $("ctx").innerHTML = copts; $("ctx")._h = copts; }
+  $("ctx").value = String(ctx);
+  const cg = GOALS.find(g => g.id === ctx);
+  $("ctxName").textContent = ctx === "new" ? "新主任务" : cg ? cg.title : "单独一件事";
+  $("toWrap").hidden = ctx === "new"; $("ctxWrap").hidden = !!lead;
+  const sopts = `<option value="">不套场景</option>` + SCL.map(x => `<option value="${esc(x.id)}">${esc(x.name)}：${esc(x.gist)}</option>`).join("");
+  if ($("sc")._h !== sopts) { const v = $("sc").value; $("sc").innerHTML = sopts; $("sc")._h = sopts; $("sc").value = v; }
+  const scd = sceneDef($("sc").value);
+  $("scWrap").hidden = !!lead || ctx === "new" || !SCL.length; $("scName").textContent = scd ? scd.name : "不套场景";
+  $("inp").placeholder = lead ? `说你想要什么就行，${cap(lead)} 来拆成几件、分给合适的人` : ctx === "new" ? "主任务叫什么？比如：周五答辩的全部材料" : scd ? `${scd.say.replace("TA", cap($("to").value || ""))}。任务里讲清：${scd.needs}` : cg ? `在「${cg.title}」下面再派一件子任务：要他做什么？` : "要他做什么？写清楚要什么、放哪儿、做到什么算完";
+  const w = $("to").value || ws[0] || "";
+  { const who = lead || w; $("toAv").style.background = color(who); $("toAv").innerHTML = avatar(who); $("toName").textContent = lead ? `交给 ${cap(lead)} 来分` : cap(w); }
+}
+
+/* ================= camera ================= */
+const stage = $("stage"), world = $("world");
+function apply(anim) {
+  world.classList.toggle("fly", !!anim);
+  world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;
+  stage.style.backgroundPosition = `${cam.x}px ${cam.y}px`; stage.style.backgroundSize = `${28 * cam.s}px ${28 * cam.s}px`;
+  $("zoom").textContent = Math.round(cam.s * 100) + "%";
+}
+function flyBox(x, y, w, h, maxS = 1, minS = .3, end = false) {   // end: when it cannot all fit, keep the right end (the latest step, the result) in view
+  const r = stage.getBoundingClientRect(), padB = 130, padR = drOpen() ? 384 : 0;
+  const s = clamp(Math.min((r.width - padR - 110) / w, (r.height - padB - 70) / h), minS, maxS);
+  cam.s = s; cam.x = Math.max(40, (r.width - padR - w * s) / 2) - x * s; cam.y = Math.max(30, (r.height - padB - h * s) / 2) - y * s;
+  if (end && w * s > r.width - padR - 80) cam.x = (r.width - padR - 50) - (x + w) * s;
+  apply(true);
+}
+function fit() { if (!shown.length) return; const w = Math.max(...shown.map(g => g.w)), l = shown[shown.length - 1]; flyBox(PX, PY, w, l.y + l.h - PY, shown.length > 1 ? .9 : 1, shown.length > 1 ? .3 : .5, shown.length === 1); }
+/* open one canvas (or the overview / a blank one) */
+function setScope(k, keepCam) {
+  scope = k; try { localStorage.setItem("xzt-scope", k); } catch (e) {}
+  ctx = k[0] === "g" ? Number(k.slice(1)) : 0;
+  if (sel && k && !(groupOf(sel) && gkey(groupOf(sel)) === k)) { sel = ""; selNode = ""; $("dr").classList.remove("open"); }
+  render(); if (!keepCam) { fit(); world.classList.remove("fly"); apply(false); }
+}
+function focusGroup(g) { if (!g) return; if (scope && scope !== gkey(g)) return setScope(gkey(g)); if (scope) return fit(); flyBox(g.x, g.y + 20, g.w, g.h, .95); }
+function focusTask(t) {
+  if (!t) return;
+  const g = groupOf(t.root);
+  if (g && scope && scope !== gkey(g)) { setScope(gkey(g), true); t = taskBy(t.root); if (!t) return; }
+  const r = stage.getBoundingClientRect(), padR = drOpen() ? 384 : 0, s = clamp(Math.min((r.width - padR - 110) / t.w, (r.height - 200) / t.h), .72, 1);
+  if (t.w * s <= r.width - padR - 110) return flyBox(t.x0, t.y, t.w, t.h);
+  const last = t.nodes[t.nodes.length - 1];
+  cam.s = s; cam.x = (r.width - padR - 70) - (last.x + (last.w || W)) * s; cam.y = Math.max(40, (r.height - 130 - t.h * s) / 2) - t.y * s; apply(true);
+}
+function ensure(n) {
+  const r = stage.getBoundingClientRect(), padR = drOpen() ? 384 : 0, sx = n.x * cam.s + cam.x, sy = n.y * cam.s + cam.y;
+  if (sx > 50 && sx + W * cam.s < r.width - padR - 50 && sy > 50 && sy + H * cam.s < r.height - 150) return;
+  cam.x = (r.width - padR) * .62 - (n.x + W / 2) * cam.s; cam.y = (r.height - 110) / 2 - (n.y + H / 2) * cam.s; apply(true);
+}
+function zoomAt(f, cx, cy) { const s = clamp(cam.s * f, .3, 1.6), k = s / cam.s; cam.x = cx - (cx - cam.x) * k; cam.y = cy - (cy - cam.y) * k; cam.s = s; }
+stage.addEventListener("wheel", e => {
+  if (e.target.closest(".composer,.node textarea")) return;
+  e.preventDefault(); const r = stage.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * .012), e.clientX - r.left, e.clientY - r.top); else { cam.x -= e.deltaX; cam.y -= e.deltaY; }
+  apply(false);
+}, {passive: false});
+let drag = null;
+stage.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || e.target.closest(".node,.head,.composer,button,textarea")) return;
+  drag = {x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false}; stage.setPointerCapture(e.pointerId); stage.classList.add("panning");
+});
+stage.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; cam.x = drag.cx + dx; cam.y = drag.cy + dy; apply(false); });
+const endDrag = e => { if (!drag) return; const moved = drag.moved; drag = null; stage.classList.remove("panning"); if (!moved && !e.target.closest(".node,.head,.composer")) { selNode = ""; if (drOpen()) closeDrawer(); else render(); } };
+stage.addEventListener("pointerup", endDrag); stage.addEventListener("pointercancel", endDrag);
+$("zin").onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.2, r.width / 2, r.height / 2); apply(true); };
+$("zout").onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1 / 1.2, r.width / 2, r.height / 2); apply(true); };
+$("fit").onclick = fit;
+$("follow").onclick = () => { follow = !follow; drawBar(); };
+
+/* ================= a participant's page: what they did, how it went, what it cost ================= */
+let PROF = null, profName = "";
+const dayStr = ts => { const d = new Date(ts * 1000), n = new Date(), same = d.toDateString() === n.toDateString(); return (same ? "今天 " : `${d.getMonth() + 1}月${d.getDate()}日 `) + hm(ts); };
+async function openProf(name) {
+  profName = name; PROF = null; drawProf(); $("prof").classList.add("open");
+  try { const r = await fetch("api/agent?name=" + encodeURIComponent(name)).then(r => r.json()); if (profName === name && r.ok) { PROF = r; drawProf(); } } catch (e) {}
+}
+function drawProf() {
+  const n = profName, P = PROF, NOW = (P && P.now) || Date.now() / 1000, role = n === me() ? "你" : (D.workers || []).includes(n) ? "工人" : "助手";
+  const cur = tasks.find(t => t.status === "run" && t.holder === n);
+  const head = `<div class="phead"><span class="face" style="background:${color(n)}">${avatar(n)}</span><div><h2>${esc(cap(n))}<em>${role}</em></h2>` +
+    `<p class="${cur ? "busy" : ""}"><i></i>${cur ? "正在做：" + esc(cur.title) : "空着"}${P && P.product ? " · " + esc(P.product.name) + "（" + esc(P.product.by) + "）" : ""}${P && P.last_active ? " · 最后动静 " + ago(NOW - P.last_active) : ""}</p></div>` +
+    `<div class="pacts">${n === me() ? "" : (D.workers || []).includes(n) ? `<button class="btn pri" data-prof="give">派活给它</button>` : `<button class="btn pri" data-prof="give">交给它</button><button class="btn" data-prof="chat">去群聊找它</button>`}</div></div>`;
+  if (!P) { $("pbody").innerHTML = head + `<div class="pnone" style="margin-top:22px">正在读它的记录…</div>`; return; }
+  const W = P.work, G = P.gave, T = P.talk, isW = P.role === "worker";
+  const tile = (label, big, small, sub) => `<div class="tile"><span>${label}</span><b>${big}${small ? `<small>${small}</small>` : ""}</b><em>${sub || "&nbsp;"}</em></div>`;
+  const u = W.usage;
+  const tiles = isW ? [
+    tile("接过的活", W.total, "件", W.running ? `${W.running} 件在做` : W.waiting ? `${W.waiting} 件等验收` : `办完 ${W.accepted} 件`),
+    tile("一次就过", W.first_pass == null ? "—" : W.first_pass, W.first_pass == null ? "" : "%", W.first_pass == null ? "还没有验收过的活" : `打回 ${W.rejected} · 没做成 ${W.failed}`),
+    tile("平均用时", W.avg_took ? (W.avg_took < 90 ? W.avg_took : Math.round(W.avg_took / 60)) : "—", W.avg_took ? (W.avg_took < 90 ? "秒" : "分钟") : "", "从接单到交回"),
+    tile("用掉的 token", u ? fmtK(u.in + u.out) : "—", "", u ? `今天 ${fmtK(W.usage_today.in + W.usage_today.out)} · 写出 ${fmtK(u.out)}` : (P.run && P.run.structured ? "新的活做完才有数" : "这个助手不报用量")),
+  ] : [
+    tile("派出去的活", G.dispatched, "件", `带头的主任务 ${G.goals} 个`),
+    tile("验收", G.accepted, "次收下", `打回 ${G.rejected} 次`),
+    tile("说过的话", T.sent, "条", T.last_sent ? "上一条 " + ago(NOW - T.last_sent) : "还没说过话"),
+    tile("收到的", T.received, "条", T.unread ? `${T.unread} 条还没看` : "都看过了"),
+  ];
+  const mark = {accepted: ["✓", "ok", "收下了"], rejected: ["↩", "bad", "被打回过"], failed: ["✕", "bad", "没做成"], waiting: ["●", "wait", "等验收"], running: ["◐", "run", "在做"]};
+  const jobs = W.jobs.length ? `<div class="pjobs">${W.jobs.map(j => { const m = mark[j.verdict] || mark.running; return `<button class="pjob" data-ptask="${esc(j.id)}"><i class="${m[1]}">${m[0]}</i><div><b data-raw>${esc(j.title || j.id)}</b><span>${dayStr(j.ts)} · ${m[2]}${j.error && j.verdict === "failed" ? "：" + esc(j.error.replace(/^exit code \d+:?\s*/, "")) : ""}${j.git === "open" ? " · 有改动等合并" : ""}</span></div><span>${j.usage ? fmtK(j.usage.in + j.usage.out) + " token" : ""}</span><span>${j.took ? dur(j.took) : ""}</span></button>`; }).join("")}</div>`
+    : `<div class="pnone">${isW ? "还没接过活。在下面的输入框选它，派一件试试。" : "它不接派单，只派活、验收、说话。"}</div>`;
+  const R = P.run, facts = [];
+  if (R) {
+    facts.push(["用什么跑", R.program + (R.model ? " · " + R.model : "")]);
+    facts.push(["步骤从哪来", R.structured ? "它自己报的每一步" : "看它打印的最后一行"]);
+    facts.push(["中途能插话吗", R.notes ? "能，停下接着同一会话" : "不能，只能做完再说"]);
+    facts.push(["改代码仓库时", R.worktree === false ? "直接在原文件夹改" : "开独立副本，做完你来合并"]);
+    facts.push(["最长跑多久", R.timeout ? dur(R.timeout) : "—"]);
+  }
+  if (isW) facts.push(["说过的话", T.sent + " 条"]);
+  if (P.first_seen) facts.push(["第一次出现", dayStr(P.first_seen)]);
+  if (facts.length % 2) facts.push(["", ""]);
+  $("pbody").innerHTML = head + `<div class="tiles">${tiles.join("")}</div>` +
+    (cur ? `<div class="psec"><span>现在</span></div><button class="pnow" data-ptask="${esc(cur.ref)}"><i class="spin" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--run);animation:spin .9s linear infinite;flex:none"></i><div><b data-raw>${esc(cur.title)}</b><span data-raw>${esc(line(cur))}</span></div></button>` : "") +
+    (isW || W.jobs.length ? `<div class="psec"><span>干过的活</span><span>${W.jobs.length ? "点一件看全过程" : ""}</span></div>${jobs}` : "") +
+    (facts.length ? `<div class="psec"><span>${R ? "它是怎么跑的" : "其他"}</span></div>` : "") + `<div class="pfacts"${facts.length ? "" : " hidden"}>${facts.map(f => `<div><span>${f[0]}</span><b>${esc(String(f[1]))}</b></div>`).join("")}</div>`;
+}
+$("prof").addEventListener("click", e => {
+  const b = e.target.closest("[data-prof],[data-ptask]");
+  if (e.target === $("prof") || b && b.dataset.prof === "close") return $("prof").classList.remove("open");
+  if (!b) return;
+  if (b.dataset.ptask) { const t = tasks.find(t => t.ref === b.dataset.ptask || t.all.some(x => x.ref === b.dataset.ptask)); if (!t) return toast("这件事太早了，画布上已经不显示", true); $("prof").classList.remove("open"); if (view !== "canvas") setView("canvas"); sel = t.root; focusTask(t); openDrawer(t.root); return; }
+  if (b.dataset.prof === "give") { $("prof").classList.remove("open"); if (view !== "canvas") setView("canvas"); const v = (D.workers || []).includes(profName) ? profName : "lead:" + profName; if ([...$("to").options].some(o => o.value === v)) $("to").value = v; drawBar(); $("inp").focus(); }
+  if (b.dataset.prof === "chat") { $("prof").classList.remove("open"); setView("chat"); }
+});
+
+/* ================= the drawer: one task, everything about it ================= */
+const drOpen = () => $("dr").classList.contains("open");
+function openDrawer(root, nodeId) { sel = root; selNode = nodeId || ""; $("dr").classList.add("open"); render(); loadDetail(); }
+function closeDrawer() { $("dr").classList.remove("open"); selNode = ""; render(); }
+async function loadDetail() {
+  const t = taskBy(sel); if (!t) return;
+  const root = sel, nodeId = selNode, n = selNode && ALLN.get(selNode), ref = (n && n.ref) || t.ref;
+  if (ref !== detailRef) { detail = null; detailRef = ref; drawDrawer(); }          // never show the previous task's brief under this title
+  if (/^job-/.test(ref)) return;
+  let r = null; try { r = await fetch("api/ticket?id=" + encodeURIComponent(ref)).then(r => r.json()); } catch (e) {}
+  if (sel !== root || selNode !== nodeId) return;                                    // they clicked something else meanwhile
+  detail = r && r.ok ? r : null; drawDrawer();
+}
+function timeline(t) {
+  const li = x => { const k = KIND[x.kind] || ["", ""]; return `<button class="tli${x.id === selNode ? " on" : ""}${x.live ? " live" : ""}" data-node="${x.id}" style="--c:${k[1] || color(x.who)}"><time>${x.tail ? "" : hms(x.ts)}</time><em>${esc(nm(x.who))}</em><span${["step", "reject", "failed"].includes(x.kind) ? " data-raw" : ""}>${esc(x.text)}</span></button>`; };
+  const all = t.all, out = [];
+  for (let i = 0; i < all.length;) {
+    if (all[i].kind !== "step") { out.push(li(all[i++])); continue; }
+    let j = i; while (j < all.length && all[j].kind === "step" && all[j].ref === all[i].ref) j++;
+    const grp = all.slice(i, j), key = grp[0].ref, open = openRuns.has(key) || grp.length <= 5 || grp.slice(1, -2).some(x => x.id === selNode);
+    if (open) { out.push(...grp.map(li)); if (grp.length > 5) out.push(`<button class="tlfold" data-fold="${esc(key)}">收起中间这些步</button>`); }
+    else out.push(li(grp[0]), `<button class="tlfold" data-fold="${esc(key)}">… 中间还有 ${grp.length - 3} 步，点开</button>`, ...grp.slice(-2).map(li));
+    i = j;
+  }
+  return out.join("");
+}
+/* a job that ran in its own git copy: what it changed, and merge / drop */
+function gitBox(g) {
+  if (!g) return "";
+  const head = `<div class="dsec">代码改动</div>`;
+  if (g.state === "running") return head + `<div class="pre">在独立副本里改（分支 ${esc(g.branch)}），你的原文件夹没动${g.dirty ? "\n注意：原文件夹有没提交的改动，副本里没有" : ""}</div>`;
+  if (g.state === "nochange") return head + `<div class="pre">没改任何文件，副本已经删了</div>`;
+  if (g.state === "merged") return head + `<div class="pre gitok">✓ 已合并进 ${esc(g.merged_into || g.head || "")}，副本已删</div>`;
+  if (g.state === "dropped") return head + `<div class="pre">这次的改动丢掉了，副本已删</div>`;
+  if (g.state === "error") return head + `<div class="pre">副本出错：${esc(g.error || "")}</div>`;
+  const fs = g.files || [];
+  return head + `<div class="gitbox"><div class="gst">${esc(gitStat(g, fs))}<span>分支 ${esc(g.branch)} · 从 ${esc(g.head || "")} 分出来</span></div>` +
+    `<div class="gfiles">${fs.slice(0, 10).map(f => `<code>${esc(f)}</code>`).join("")}${fs.length > 10 ? `<em>还有 ${fs.length - 10} 个</em>` : ""}</div>` +
+    `<div class="btns"><a class="btn" href="files/${encodeURIComponent(detailRef)}/changes.diff" target="_blank">看改动</a><button class="btn pri" data-act="merge" data-root="${esc(sel)}">合并进 ${esc(g.head || "原分支")}</button><button class="btn" data-act="drop" data-root="${esc(sel)}">丢掉</button></div></div>`;
+}
+const gitStat = (g, fs) => { const m = (g.stat || "").match(/(\d+) files? changed(?:, (\d+) insertions?\(\+\))?(?:, (\d+) deletions?\(-\))?/); return m ? `改了 ${m[1]} 个文件` + (m[2] ? `，加 ${m[2]} 行` : "") + (m[3] ? `，删 ${m[3]} 行` : "") : `改了 ${fs.length} 个文件`; };
+const fmtK = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0);
+function useLine(p) {
+  if (!p || (!p.usage && !p.took)) return "";
+  const u = p.usage, bits = [];
+  if (u) bits.push(`读入 ${fmtK(u.in)} token${u.cached ? `（其中缓存 ${fmtK(u.cached)}）` : ""}，写出 ${fmtK(u.out)}`);
+  else if (p.steps != null) bits.push("这个助手不报 token 用量");
+  if (p.model) bits.push("模型 " + p.model);
+  if (p.took) bits.push("用时 " + dur(p.took));
+  return `<div class="dsec">花了多少</div><div class="pre">${esc(bits.join(" · "))}</div>`;
+}
+function drawDrawer() {
+  const t = taskBy(sel), dr = $("dr");
+  if (!t) { dr.classList.remove("open"); return; }
+  const n = selNode && ALLN.get(selNode), K = n && (KIND[n.kind] || ["", ""]);
+  const use = detail && detailRef === ((n && n.ref) || t.ref) ? detail : null, tk = use && use.ticket, jb = use && use.job;
+  const brief = jb ? (jb.brief || (jb.task || "").split("\n\n--- A previous attempt")[0]) : "";
+  const sc = jb && jb.scene ? sceneDef(jb.scene) : null;
+  const result = tk && (tk.result || (tk.tail || []).join("\n")) || "";
+  const files = tk && tk.artifacts && tk.artifacts.length ? tk.artifacts : [], given = ATTACHED[t.root] || [];
+  const mine = ["rev", "bad"].includes(t.status) && t.holder === me() && !rp;
+  const d = deciding && deciding.root === t.root;
+  const html = `<div class="dh" style="--s:${SCOL[t.status]}"><div><b data-raw>${esc(t.title)}</b><span>${esc(line(t))}</span></div><button data-act="close" title="关上（Esc）">×</button></div><div class="dbody">` +
+    (n ? `<div class="dsec">点开的这一步</div><div class="dnow"><div class="nh"><span class="av" style="background:${color(n.who)}">${avatar(n.who)}</span><b>${esc(nm(n.who))}</b><em style="--k:${K[1] || color(n.who)}">${n.kind === "step" ? `第 ${n.n} 步` : K[0]}</em></div><p${["step", "reject", "failed"].includes(n.kind) ? " data-raw" : ""}>${esc(n.text)}</p><time>${n.tail ? "" : hms(n.ts)}</time></div>` : "") +
+    `<div class="dsec">全过程 · ${t.all.filter(x => !x.tail).length} 步${t.end ? " · 用时 " + dur(t.end - t.start) : ""}</div><div class="tl">` +
+    timeline(t) + `</div>` +
+    (sc ? `<div class="dsec">场景</div><div class="pre"><b>${esc(sc.name)}${(jb.round || 1) > 1 ? ` · 第 ${jb.round} 轮` : ""}</b>：${esc(sc.gist)}\n回来以后：${esc(sc.after)}</div>` : "") +
+    (brief ? `<div class="dsec">任务书${detailRef && n ? "（这一版）" : ""}</div><div class="pre" data-raw>${esc(brief)}</div>` : "") +
+    (result ? `<div class="dsec">他交回来的话</div><div class="pre" data-raw>${esc(result)}</div>` : "") +
+    (given.length ? `<div class="dsec">你给的附件</div>` + tiles("att:" + t.root, given.map(f => ({name: f.name, size: f.size, url: fileURL(f.tid, f.name)}))) : "") +
+    (files.length ? `<div class="dsec">留下的文件</div>` + tiles("art:" + detailRef, files.map(f => { const name = typeof f === "string" ? f : (f.name || f.path || ""); return {name, size: typeof f === "object" ? f.size : null, url: fileURL(detailRef, name)}; })) : "") +
+    gitBox(tk && tk.progress && tk.progress.git) +
+    useLine(tk && tk.progress) +
+    (jb && jb.cwd ? `<div class="dsec">在哪干的</div><div class="pre">${esc(jb.cwd)}</div>` : "") +
+    `</div>` +
+    (t.status === "run" && jb && !rp ? `<div class="dact"><p>插一句：它会停下来，带着这句话接着同一个会话往下做</p><textarea data-say="${esc(String(jb.id))}" placeholder="比如：先别改 README，只列问题"></textarea><div class="btns"><button class="btn pri" data-act="say" data-root="${esc(t.root)}">发给 ${esc(cap(t.worker || ""))}</button></div></div>` : "") +
+    (mine ? `<div class="dact"><p>${t.status === "rev" ? "等你检查" : "没做成，等你决定"}</p>` + (d
+      ? (deciding.mode === "again"
+        ? `<textarea data-note="${esc(t.root)}" placeholder="上一轮每条你怎么处理的：改了哪几条，哪几条不改、为什么"></textarea><div class="btns"><button class="btn" data-act="cancel">取消</button><button class="btn pri" data-act="again" data-root="${esc(t.root)}">发去复核</button></div>`
+        : `<textarea data-note="${esc(t.root)}" placeholder="哪里不对？下一版只会看到这句话，写具体点"></textarea><div class="btns"><button class="btn" data-act="cancel">取消</button><button class="btn pri" data-act="redo" data-root="${esc(t.root)}">发回去重做</button></div>`)
+      : `<div class="btns"><button class="btn pri" data-act="ok" data-root="${esc(t.root)}">${t.status === "rev" ? "收下" : "算了，就这样"}</button><button class="btn" data-act="ask" data-root="${esc(t.root)}">${t.status === "rev" ? "打回重做" : "再派一次"}</button>${canAgain(t) ? `<button class="btn" data-act="againask" data-root="${esc(t.root)}">改完了，再审一轮</button>` : ""}</div>`) + `</div>` : "");
+  if (dr._h !== html) { const ta = dr.querySelector("textarea"), v = ta && ta.value, sc = dr.querySelector(".dbody") ? dr.querySelector(".dbody").scrollTop : 0; dr.innerHTML = html; dr._h = html; const tb = dr.querySelector("textarea"); if (tb && v) tb.value = v; if (dr.querySelector(".dbody")) dr.querySelector(".dbody").scrollTop = sc; }
+}
+
+/* ================= actions ================= */
+function toast(s, bad) { document.querySelectorAll(".toast").forEach(n => n.remove()); const d = document.createElement("div"); d.className = "toast" + (bad ? " bad" : ""); d.textContent = s; stage.appendChild(d); clearTimeout(toastTimer); toastTimer = setTimeout(() => d.remove(), bad ? 6000 : 2600); }
+async function post(url, body) { const r = await fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify(body)}); const j = await r.json().catch(() => ({ok: false, error: "服务器没回话"})); if (!j.ok) throw new Error(j.error || "没成功"); return j; }
+async function act(b) {
+  const a = b.dataset.act, t = taskBy(b.dataset.root || (deciding && deciding.root) || sel);
+  if (a === "close") return closeDrawer();
+  if (a === "cancel") { deciding = null; return render(); }
+  if (!t || busy) return;
+  if (a === "ask" || a === "againask") { deciding = {root: t.root, mode: a === "againask" ? "again" : "redo"}; render(); const ta = b.closest(".node,.dact") && document.querySelector(`[data-note="${CSS.escape(t.root)}"]`); if (ta) ta.focus(); return; }
+  busy = true;
+  try {
+    if (a === "say") { const box = b.closest(".dact").querySelector("textarea"), note = (box ? box.value : "").trim(); if (!note) { box && box.focus(); throw new Error("先写一句"); }
+      await post("api/note", {job: +box.dataset.say, note}); box.value = ""; toast("发过去了，它会停下来接着做"); }
+    if (a === "merge" || a === "drop") { if (a === "drop" && !confirm("这次的改动不要了？分支和副本都会删掉")) throw new Error("没丢");
+      const r = await post("api/git", {ticket: detailRef, action: a, by: me()}); toast(a === "merge" ? "合并好了" : "丢掉了"); detailRef = ""; loadDetail(); }
+    if (a === "ok") { await post("api/ticket_action", {ids: [t.ref], action: "confirm", by: me()}); toast(t.status === "rev" ? "收下了" : "这件事到此为止"); }
+    if (a === "redo") { const box = b.closest(".node,.dact").querySelector("textarea"), note = (box ? box.value : "").trim(); if (!note) { box && box.focus(); throw new Error("写一句哪里不对，下一版才知道改什么"); }
+      await post("api/redo", {me: me(), ticket: t.ref, note}); deciding = null; toast("发回去了，等他接单"); }
+    if (a === "again") { const box = b.closest(".node,.dact").querySelector("textarea"), note = (box ? box.value : "").trim(); if (!note) { box && box.focus(); throw new Error("写一句每条怎么处理的，复核只看这些"); }
+      const r = await post("api/again", {me: me(), ticket: t.ref, note}); deciding = null; toast(`第 ${r.round} 轮复核派出去了`); }
+    await load();
+  } catch (e) { toast(e.message, true); }
+  busy = false;
+}
+async function dispatch() {
+  const ta = $("inp"), task = ta.value.trim(), w = $("to").value;
+  if (busy) return;
+  if (!task) { if (ATT.length) toast("再写一句要拿这些做什么", true); return; }
+  if (ATT.some(a => a.state === "up")) return toast("文件还在放进来，等一两秒再发", true);
+  if (ATT.some(a => a.state === "bad")) return toast("有文件没传上，拿掉它或者重新放一次", true);
+  const files = takeAtts();
+  if (w.startsWith("lead:")) {
+    const lead = w.slice(5); busy = true;
+    try { const r = await post("api/goal", {me: me(), title: task.split("\n")[0].slice(0, 40), lead, brief: task, files}); ta.value = ""; grow(); clearAtts(); await load(); toast(`交给 ${cap(lead)} 了，他来拆、来分`); focusGroup(groups.find(g => g.goal && g.goal.id === r.goal)); }
+    catch (e) { toast("没交出去：" + e.message, true); }
+    busy = false; return;
+  }
+  if (ctx === "new") {
+    busy = true;
+    try { const r = await post("api/goal", {me: me(), title: task.split("\n")[0].slice(0, 40), brief: task, files}); ta.value = ""; grow(); clearAtts(); ctx = r.goal; await load(); toast("主任务开好了，现在往它下面派子任务"); const g = groups.find(g => g.goal && g.goal.id === ctx); focusGroup(g); }
+    catch (e) { toast("没开成：" + e.message, true); }
+    busy = false; return;
+  }
+  if (!w) return;
+  busy = true; $("go").disabled = true;
+  const scene = $("scWrap").hidden ? "" : $("sc").value;
+  try { await post("api/dispatch", {sender: me(), worker: w, task, goal: ctx || 0, scene, files}); ta.value = ""; grow(); clearAtts(); toast(`派给 ${cap(w)} 了` + (scene ? `，按「${sceneDef(scene).name}」办` : "")); const before = new Set(tasks.map(t => t.root)); await load(); const nt = tasks.find(t => !before.has(t.root)); if (nt) { sel = nt.root; focusTask(nt); render(); } }
+  catch (e) { toast("没派出去：" + e.message, true); }
+  busy = false; $("go").disabled = false;
+}
+function grow() { const ta = $("inp"); ta.style.height = "36px"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; }
+$("go").onclick = dispatch;
+$("inp").addEventListener("input", grow);
+$("inp").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); dispatch(); } });
+$("to").addEventListener("change", drawBar);
+$("sc").addEventListener("change", () => { drawBar(); $("inp").focus(); });
+$("ctx").addEventListener("change", e => { const v = e.target.value; ctx = v === "new" ? "new" : Number(v); render(); $("inp").focus(); });
+$("q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); drawSide(); });
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll(".nav").forEach(n => n.classList.toggle("on", n.dataset.view === v));
+  stage.hidden = v !== "canvas"; $("chat").hidden = v !== "chat";
+  if (v === "chat") { if (!$("chat").src) $("chat").src = "flow?embed=1"; $("dr").classList.remove("open"); }
+  drawBar();
+}
+/* ================= files: attach them to what you ask, open any of them right here ================= */
+const EXT = n => ((n || "").match(/\.([0-9A-Za-z]+)$/) || ["", ""])[1].toLowerCase();
+const FKIND = {png: "img", jpg: "img", jpeg: "img", gif: "img", webp: "img", bmp: "img", svg: "img", avif: "img", mp4: "video", m4v: "video", mov: "video", webm: "video",
+  mp3: "audio", m4a: "audio", wav: "audio", aac: "audio", ogg: "audio", pdf: "pdf", md: "md", csv: "csv", diff: "diff", json: "json", ipynb: "json"};
+const TEXTY = new Set("txt html jsonl log py js ts css sh yaml yml xml tex toml sql c cpp java r m".split(" "));
+const kindOf = n => FKIND[EXT(n)] || (TEXTY.has(EXT(n)) ? "text" : "other");
+const fsize = b => b == null ? "" : b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + " KB" : (b / 1048576).toFixed(1) + " MB";
+const FILESETS = new Map();      // set id -> [{name, url, size}] ; a tile says which set and which index it is
+const fileURL = (tid, name) => `files/${encodeURIComponent(tid)}/${encodeURIComponent(name)}`;
+function fileSet(id, list) { FILESETS.set(id, list); return id; }
+const thumb = f => kindOf(f.name) === "img" ? `<span class="th" style="background-image:url('${esc(f.url)}')"></span>` : kindOf(f.name) === "video" ? `<span class="th"><video src="${esc(f.url)}#t=0.5" preload="metadata" muted></video></span>` : `<span class="th">${esc(EXT(f.name).toUpperCase().slice(0, 5) || "?")}</span>`;
+function tiles(id, list) { fileSet(id, list); return `<div class="tiles2">${list.map((f, i) => `<div class="att" data-fs="${esc(id)}" data-fi="${i}" title="点开看">${thumb(f)}<div><b data-raw>${esc(f.name)}</b><span>${esc(fsize(f.size) || EXT(f.name).toUpperCase())}</span></div></div>`).join("")}</div>`; }
+
+let VW = null;
+function mdLite(src) {       // headings, lists, quotes, code fences, tables, bold / code / links — enough to read a report
+  const inl = t => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+  const out = []; let list = "", code = null, table = null;
+  const close = () => { if (list) { out.push(`</${list}>`); list = ""; } if (table) { out.push("<table>" + table.map((r, i) => "<tr>" + r.map(c => i ? `<td>${inl(c)}</td>` : `<th>${inl(c)}</th>`).join("") + "</tr>").join("") + "</table>"); table = null; } };
+  for (const ln of src.split("\n")) {
+    if (code !== null) { if (/^```/.test(ln)) { out.push(`<pre class="code">${esc(code.join("\n"))}</pre>`); code = null; } else code.push(ln); continue; }
+    if (/^```/.test(ln)) { close(); code = []; continue; }
+    if (/^\s*\|.*\|\s*$/.test(ln)) { if (list) close(); const cells = ln.trim().slice(1, -1).split("|").map(c => c.trim()); if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue; (table = table || []).push(cells); continue; }
+    let m;
+    if ((m = ln.match(/^(#{1,6})\s+(.*)/))) { close(); const h = Math.min(3, m[1].length); out.push(`<h${h}>${inl(m[2])}</h${h}>`); }
+    else if ((m = ln.match(/^\s*([-*+]|\d+[.)])\s+(.*)/))) { const k = /\d/.test(m[1]) ? "ol" : "ul"; if (table) close(); if (list !== k) { close(); out.push(`<${k}>`); list = k; } out.push(`<li>${inl(m[2])}</li>`); }
+    else if ((m = ln.match(/^>\s?(.*)/))) { close(); out.push(`<blockquote>${inl(m[1])}</blockquote>`); }
+    else if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { close(); out.push("<hr>"); }
+    else if (!ln.trim()) close();
+    else { close(); out.push(`<p>${inl(ln)}</p>`); }
+  }
+  if (code !== null) out.push(`<pre class="code">${esc(code.join("\n"))}</pre>`); close();
+  return out.join("");
+}
+function csvTable(src) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < src.length && rows.length < 300; i++) { const ch = src[i];
+    if (q) { if (ch === '"' && src[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+    else if (ch === '"') q = true; else if (ch === ",") { row.push(cell); cell = ""; } else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; } else if (ch !== "\r") cell += ch; }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return "<table>" + rows.map((r, i) => "<tr>" + r.map(c => i ? `<td data-raw>${esc(c)}</td>` : `<th data-raw>${esc(c)}</th>`).join("") + "</tr>").join("") + "</table>";
+}
+async function showFile() {
+  const f = VW.list[VW.i], k = f.as || kindOf(f.name), body = $("vBody"), my = ++VW.n; body.className = "vbody";
+  $("vName").textContent = f.name; $("vMeta").textContent = [fsize(f.size), VW.list.length > 1 ? `${VW.i + 1} / ${VW.list.length}` : ""].filter(Boolean).join(" · ");
+  document.querySelector('[data-v="prev"]').disabled = VW.i === 0; document.querySelector('[data-v="next"]').disabled = VW.i >= VW.list.length - 1;
+  const sv = $("vSave"); sv.hidden = !f.url; if (f.url) { sv.href = f.local ? f.url : f.url + "?dl=1"; sv.setAttribute("download", f.name); }
+  const none = why => `<div class="vnone"><div class="ext">${esc(EXT(f.name).toUpperCase().slice(0, 5) || "?")}</div>${why}<br><a href="${esc(sv.href)}" download="${esc(f.name)}">存一份到电脑上</a></div>`;
+  if (k === "img") { body.innerHTML = `<img src="${esc(f.url)}" alt="">`; const im = body.firstChild; im.onclick = () => body.classList.toggle("zoom"); im.onerror = () => { if (my === VW.n) body.innerHTML = none("这张图打不开"); }; }
+  else if (k === "video") { body.innerHTML = `<video src="${esc(f.url)}" controls autoplay playsinline></video>`; body.firstChild.onerror = () => { if (my === VW.n) body.innerHTML = none("这种编码的视频在这里放不了"); }; }
+  else if (k === "audio") body.innerHTML = `<audio src="${esc(f.url)}" controls autoplay></audio>`;
+  else if (k === "pdf") { body.classList.add("flush"); body.innerHTML = `<iframe src="${esc(f.url)}" title="${esc(f.name)}"></iframe>`; }
+  else if (k === "other") body.innerHTML = none("这种文件在这里打不开，助手照样能按路径读到它");
+  else {
+    body.innerHTML = `<div class="vnone">正在读…</div>`;
+    try {
+      let t = f.text != null ? f.text : await fetch(f.url).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }); if (my !== VW.n) return;
+      const cut = t.length > 600000; if (cut) t = t.slice(0, 600000);
+      if (k === "json") { try { t = JSON.stringify(JSON.parse(t), null, 2); } catch (e) {} }
+      const inner = k === "md" ? mdLite(t) : k === "csv" ? csvTable(t) : k === "diff" ? `<pre>${t.split("\n").map(l => { const e = esc(l); return /^@@/.test(l) ? `<span class="hunk">${e}</span>` : /^\+(?!\+\+)/.test(l) ? `<span class="add">${e}</span>` : /^-(?!--)/.test(l) ? `<span class="del">${e}</span>` : e; }).join("\n")}</pre>` : `<pre>${esc(t)}</pre>`;
+      body.innerHTML = `<div class="vdoc" data-raw>${inner}${cut ? `<p style="color:var(--mute)">（太长了，后面的没显示，可以存一份到电脑上看全）</p>` : ""}</div>`; body.scrollTop = 0;
+    } catch (e) { if (my === VW.n) body.innerHTML = none("没读出来"); }
+  }
+}
+/* it opens as a window over part of the canvas: click outside (or Esc) and you are back; drag its bar to move it, its corner to size it — the size is remembered */
+function placeViewer() {
+  let z = null; try { z = JSON.parse(localStorage.getItem("xzt-vwin") || "null"); } catch (e) {}
+  const w = clamp(z ? z[0] : Math.round(innerWidth * .58), 340, innerWidth - 24), h = clamp(z ? z[1] : Math.round(innerHeight * .7), 240, innerHeight - 24), el = $("vWin");
+  el.style.width = w + "px"; el.style.height = h + "px"; el.style.left = Math.round((innerWidth - w) / 2) + "px"; el.style.top = Math.round((innerHeight - h) / 2) + "px";
+}
+function openViewer(list, i) { if (!list || !list.length) return; const was = !!VW; VW = {list, i: clamp(i, 0, list.length - 1), n: 0}; if (!was) placeViewer(); $("viewer").classList.add("open"); showFile(); }
+$("viewer").addEventListener("mousedown", ev => { if (ev.target === $("viewer")) closeViewer(); });
+new ResizeObserver(() => { const el = $("vWin"); if (VW && el.offsetWidth) try { localStorage.setItem("xzt-vwin", JSON.stringify([el.offsetWidth, el.offsetHeight])); } catch (e) {} }).observe($("vWin"));
+document.querySelector("#vWin .vbar").addEventListener("mousedown", ev => {
+  if (ev.target.closest("button,a")) return; const el = $("vWin"), x0 = ev.clientX - el.offsetLeft, y0 = ev.clientY - el.offsetTop; ev.preventDefault();
+  const mv = e => { el.style.left = clamp(e.clientX - x0, 60 - el.offsetWidth, innerWidth - 60) + "px"; el.style.top = clamp(e.clientY - y0, 0, innerHeight - 46) + "px"; };
+  const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); }; addEventListener("mousemove", mv); addEventListener("mouseup", up);
+});
+function closeViewer() { $("viewer").classList.remove("open"); $("vBody").innerHTML = ""; VW = null; }
+function stepViewer(d) { if (!VW) return; const j = VW.i + d; if (j < 0 || j >= VW.list.length) return; VW.i = j; showFile(); }
+
+/* what is waiting in the box to go out with the next sentence */
+let ATT = [], attTid = "";
+const OKEXT = new Set([...Object.keys(FKIND), ...TEXTY, "heic", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "zip", "key", "pages", "numbers"]);
+function safeName(n) {
+  const ext = EXT(n), base = (ext ? n.slice(0, -ext.length - 1) : n).normalize("NFC").replace(/[^0-9A-Za-z\u4e00-\u9fff._ -]/g, "_").replace(/\.{2,}/g, ".").replace(/^[^0-9A-Za-z\u4e00-\u9fff]+/, "").trim().slice(0, 80) || "file";
+  let name = base + (ext ? "." + ext : ""), k = 2; while (ATT.some(a => a.name === name)) name = `${base}-${k++}` + (ext ? "." + ext : "");
+  return name;
+}
+function drawAtts() {
+  const el = $("atts"); el.hidden = !ATT.length; fileSet("pending", ATT.map(a => ({name: a.name, url: a.local, size: a.size, local: true})));
+  el.innerHTML = ATT.map((a, i) => `<div class="att${a.state === "up" ? " up" : a.state === "bad" ? " bad" : ""}" data-fs="pending" data-fi="${i}" title="${esc(a.err || "点开看")}">${thumb({name: a.name, url: a.local})}<div><b data-raw>${esc(a.name)}</b><span>${esc(a.state === "bad" ? (a.err || "没传上") : a.state === "up" ? "正在放进来…" : fsize(a.size))}</span></div><span class="x" data-attx="${i}" title="拿掉">×</span></div>`).join("");
+}
+async function addFiles(files) {
+  const list = [...files].filter(f => f && f.size >= 0); if (!list.length) return;
+  if (view !== "canvas") setView("canvas");
+  if (!attTid) attTid = "att-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  for (const f of list) {
+    if (ATT.length >= 12) { toast("一次最多放 12 个", true); break; }
+    if (!OKEXT.has(EXT(f.name))) { toast(`「${f.name}」这种文件还放不了`, true); continue; }
+    if (f.size > 300 * 1048576) { toast(`「${f.name}」超过 300 MB 了`, true); continue; }
+    const a = {name: safeName(f.name || "file"), size: f.size, local: URL.createObjectURL(f), state: "up", tid: attTid}; ATT.push(a); drawAtts();
+    fetch(`api/upload?tid=${encodeURIComponent(a.tid)}&name=${encodeURIComponent(a.name)}`, {method: "POST", body: f}).then(r => r.json().catch(() => ({ok: false, error: "传的时候断了"})))
+      .then(r => { a.state = r.ok ? "ok" : "bad"; a.err = r.ok ? "" : r.error; }, () => { a.state = "bad"; a.err = "传的时候断了"; }).then(() => { if (ATT.includes(a)) drawAtts(); });
+  }
+  $("inp").focus();
+}
+function takeAtts() { const fs = ATT.filter(a => a.state === "ok").map(a => ({tid: a.tid, name: a.name})); return fs; }
+function clearAtts() { for (const a of ATT) URL.revokeObjectURL(a.local); ATT = []; attTid = ""; drawAtts(); }
+$("clip").onclick = () => $("file").click();
+$("file").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
+$("inp").addEventListener("paste", e => { const fs = [...(e.clipboardData ? e.clipboardData.files : [])]; if (fs.length) { e.preventDefault(); addFiles(fs.map(f => f.name === "image.png" ? new File([f], `贴图 ${new Date().toTimeString().slice(0, 8).replace(/:/g, ".")}.png`, {type: f.type}) : f)); } });
+let dragN = 0;
+const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
+addEventListener("dragenter", e => { if (!hasFiles(e)) return; e.preventDefault(); dragN++; $("drop").classList.add("on"); });
+addEventListener("dragover", e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+addEventListener("dragleave", e => { if (!hasFiles(e)) return; if (--dragN <= 0) { dragN = 0; $("drop").classList.remove("on"); } });
+addEventListener("drop", e => { if (!hasFiles(e)) return; e.preventDefault(); dragN = 0; $("drop").classList.remove("on"); addFiles(e.dataTransfer.files); });
+
+/* ---- the "…" on a sidebar row: a name of your own, pin to the top, put away ---- */
+const titleOf = k => k[0] === "g" ? ((GOALS.find(g => "g" + g.id === k) || {}).title || "") : ((taskBy(k.slice(1)) || {}).title || "");
+async function setLabel(key, body, okMsg) {
+  try { await post("api/label", {key, ...body}); await pull(); render(); if (okMsg) toast(okMsg); } catch (e) { toast("没改成：" + e.message, true); }
+}
+function closeMenu() { const m = $("rowmenu"); if (m) m.remove(); document.querySelectorAll(".trow.menu").forEach(r => r.classList.remove("menu")); }
+function openMenu(key, x, y, rowEl) {
+  closeMenu(); const l = lab(key), m = document.createElement("div"); m.id = "rowmenu"; m.className = "rmenu"; m.dataset.key = key;
+  const g = groupOf(key.slice(1)) || groups.find(x => gkey(x) === key), under = key[0] === "g" || (g && g.goal);
+  const gg = key[0] === "g" ? groups.find(x => gkey(x) === key) : null, tt = key[0] === "t" && g ? g.tasks.find(t => t.root === key.slice(1)) : null;
+  const canStop = gg ? gg.goal && !gg.goal.stopped && !(gg.tasks.length && gg.tasks.every(t => t.status === "ok")) : tt && ["wait", "run", "ask"].includes(tt.status);
+  m.innerHTML = `<button data-m="new">${under ? "新建子任务" : "新建一件事"}</button>${canStop ? `<button data-m="stop" style="color:var(--bad)">停掉这件事</button>` : ""}<hr><button data-m="rename">改名<kbd>双击</kbd></button><button data-m="pin">${l.pinned ? "取消置顶" : "置顶"}</button><hr><button data-m="arch">${l.archived ? "放回列表" : "归档"}</button>`;
+  document.body.appendChild(m); if (rowEl) rowEl.classList.add("menu");
+  const r = m.getBoundingClientRect(); m.style.left = Math.min(x, innerWidth - r.width - 8) + "px"; m.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
+}
+/* calling something off: a main task (nothing more goes out, what runs is told to stop, the lead is told) or one task */
+let sureStop = "";
+async function stopIt(key) {
+  sureStop = "";
+  try {
+    const t = key[0] === "t" ? (groupOf(key.slice(1)) || {tasks: []}).tasks.find(x => x.root === key.slice(1)) : null;
+    const r = await post("api/stop", key[0] === "g" ? {me: me(), goal: +key.slice(1)} : {me: me(), ticket: t ? t.ref : key.slice(1)});
+    toast(key[0] === "g" ? (r.n ? `停掉了，${r.n} 件在排队或在做的活也停了` : "停掉了，不会再往下派") : "停掉了"); await pull(); render(); drawSide();
+  } catch (e) { toast("没停成：" + (e.message || e), true); }
+}
+document.addEventListener("click", ev => {
+  const s = ev.target.closest("[data-stop]"); if (!s) return; ev.stopPropagation(); ev.preventDefault();
+  const key = s.dataset.stop; if (sureStop === key) { stopIt(key); return; }
+  sureStop = key; render(); setTimeout(() => { if (sureStop === key) { sureStop = ""; render(); } }, 4000);
+}, true);
+function startRename(key) { closeMenu(); renaming = key; $("lists")._h = ""; drawSide(); }
+function endRename(save) {
+  const inp = $("lists").querySelector(".rn"); if (!renaming) return; const key = renaming, v = inp ? inp.value.trim() : "";
+  renaming = ""; $("lists")._h = "";
+  if (save && v && v !== titleOf(key)) setLabel(key, {title: v}); else drawSide();
+}
+document.addEventListener("mousedown", ev => { if (!ev.target.closest("#rowmenu,[data-more]")) closeMenu(); if (renaming && !ev.target.closest(".rn")) endRename(true); }, true);
+document.addEventListener("contextmenu", ev => { const r = ev.target.closest("#lists [data-key]"); if (!r) return; ev.preventDefault(); openMenu(r.dataset.key, ev.clientX, ev.clientY, r); });
+document.addEventListener("dblclick", ev => { const r = ev.target.closest("#lists [data-key]"); if (r && !ev.target.closest("[data-more]")) startRename(r.dataset.key); });
+document.addEventListener("keydown", ev => { if (!ev.target.classList || !ev.target.classList.contains("rn")) return; ev.stopPropagation();
+  if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); endRename(true); } else if (ev.key === "Escape") endRename(false); }, true);
+document.addEventListener("click", ev => {
+  if (ev.target.closest(".rn")) return;
+  const ax = ev.target.closest("[data-attx]"); if (ax) { const a = ATT.splice(Number(ax.dataset.attx), 1)[0]; if (a) URL.revokeObjectURL(a.local); if (!ATT.length) attTid = ""; drawAtts(); return; }
+  const ft = ev.target.closest("[data-fs]"); if (ft) { ev.preventDefault(); if (Date.now() - rzAt < 350) return; openViewer(FILESETS.get(ft.dataset.fs), Number(ft.dataset.fi) || 0); return; }
+  const vb = ev.target.closest("[data-v]"); if (vb) { const a = vb.dataset.v; if (a === "close") closeViewer(); else stepViewer(a === "prev" ? -1 : 1); return; }
+  const mb = ev.target.closest("[data-more]"); if (mb) { let r = mb.getBoundingClientRect(); const rw = mb.closest(".trow"); if (!r.width) { const q = rw.getBoundingClientRect(); r = {left: q.right - 30, bottom: q.bottom - 6}; } openMenu(mb.dataset.more, r.left, r.bottom + 4, rw); return; }
+  const mi = ev.target.closest("#rowmenu [data-m]"); if (mi) { const key = $("rowmenu").dataset.key, l = lab(key), a = mi.dataset.m; closeMenu();
+    if (a === "new") {   // under a main task: a sub-task of it, handed to a worker; otherwise a fresh canvas
+      const g = key[0] === "g" ? groups.find(x => gkey(x) === key) : groupOf(key.slice(1));
+      if (g && g.goal) { const w = [...$("to").options].map(o => o.value).find(v => !v.startsWith("lead:")); if (w) $("to").value = w; setScope(gkey(g)); toast(`写一句话，就挂在「${g.goal.title.slice(0, 14)}」下面`); }
+      else setScope("new");
+      $("inp").focus(); return; }
+    if (a === "stop") { stopIt(key); return; }
+    if (a === "rename") startRename(key); else if (a === "pin") setLabel(key, {pinned: !l.pinned}, l.pinned ? "不置顶了" : "置顶了");
+    else { if (!l.archived && scope === key) { scope = null; try { localStorage.removeItem("xzt-scope"); } catch (e) {} } setLabel(key, {archived: !l.archived}, l.archived ? "放回列表了" : "归档了，在最下面「已归档」里"); }
+    return; }
+  if (ev.target.closest("[data-arch]")) { showArch = !showArch; drawSide(); return; }
+  const b = ev.target.closest("[data-act],[data-expand],[data-scope],[data-goal],[data-task],[data-node],[data-person],[data-view]"); if (!b) return;
+  if (b.dataset.scope !== undefined) { if (view !== "canvas") setView("canvas"); setScope(b.dataset.scope); if (b.dataset.scope === "new") $("inp").focus(); return; }
+  if (b.dataset.goal) { if (view !== "canvas") setView("canvas"); setScope("g" + Number(b.dataset.goal)); return; }
+  if (b.dataset.act) return act(b);
+  if (b.dataset.fold) { const k = b.dataset.fold; openRuns.has(k) ? openRuns.delete(k) : openRuns.add(k); dr._h = ""; drawDrawer(); return; }
+  if (b.dataset.expand) { const r = b.dataset.expand; expanded.has(r) ? expanded.delete(r) : expanded.add(r); render(); const t = taskBy(r); if (t) focusTask(t); return; }
+  if (b.dataset.view) return setView(b.dataset.view);
+  if (b.dataset.person) { openProf(b.dataset.person); return; }
+  if (b.dataset.node) {
+    const n = ALLN.get(b.dataset.node) || NODE.get(b.dataset.node); if (!n || ev.target.closest("textarea,.btn")) return;
+    if (n.kind === "goal" || n.kind === "sum") { if (scope !== "g" + n.gid) setScope("g" + n.gid); else fit(); return; }
+    if (n.kind === "stack") { if (n.deep) { openRuns.add(n.ref); openDrawer(n.task, ""); return; } expanded.add(n.task); render(); focusTask(taskBy(n.task)); return; }
+    if (n.kind === "decide" && !b.classList.contains("tli")) return;
+    if (n.kind === "res") { if (Date.now() - rzAt > 350 && !ev.target.closest(".rz")) openViewer(n.set, n.at); return; }
+    openDrawer(n.task, n.id); if (b.classList.contains("tli") && NODE.has(n.id)) ensure(NODE.get(n.id)); return;
+  }
+  if (b.dataset.task) { if (view !== "canvas") setView("canvas"); let t = taskBy(b.dataset.task); if (!t) return;
+    const g = groupOf(t.root), side = !!b.closest("#lists");
+    if (side && g && scope !== gkey(g)) { setScope(gkey(g)); t = taskBy(t.root); if (side && !g.goal) return; }   // a task on its own: opening its canvas is enough
+    openDrawer(t.root, ""); focusTask(taskBy(t.root)); }
+});
+document.addEventListener("keydown", e => {
+  if (VW) { if (e.key === "Escape") closeViewer(); else if (e.key === "ArrowLeft") stepViewer(-1); else if (e.key === "ArrowRight") stepViewer(1); else return; e.preventDefault(); return; }
+  if (e.target.closest("input,textarea")) { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.key === "Escape" && $("prof").classList.contains("open")) return $("prof").classList.remove("open");
+  if (e.key === "Escape" && $("modal").classList.contains("open")) return $("modal").classList.remove("open");
+  if (e.key === "Escape") { if (deciding) { deciding = null; render(); } else if (drOpen()) closeDrawer(); }
+  if (e.key === "0" || e.key === "f") fit();
+  if (e.key === "/") { e.preventDefault(); $("inp").focus(); }
+});
+
+/* ================= replay ================= */
+function stopReplay() { clearTimeout(rpTimer); rp = null; render(); }
+const inReplay = e => { const k = taskKey(e); return !!k && (!rp.roots || rp.roots.has(k)); };   // only the things on the canvas being replayed
+function tickReplay() {
+  if (!rp) return;
+  let i = rp.i + 1;
+  while (i < EV.length && !inReplay(EV[i])) i++;
+  if (i >= EV.length) return stopReplay();
+  rp.i = i; render();
+  rpTimer = setTimeout(tickReplay, ["progress", "claim", "working"].includes(EV[i].type) ? 950 : 1250);
+}
+$("replay").onclick = () => {
+  if (rp) return stopReplay();
+  const cur = scope && scope !== "new" ? groups.find(g => gkey(g) === scope) : null, roots = cur ? new Set(cur.tasks.map(t => t.root)) : null;
+  if (scope && (!roots || !roots.size)) return toast("这张画布上还没有可以回放的步骤", true);
+  let s = sel && (!roots || roots.has(sel)) ? EV.findIndex(e => taskKey(e) === sel) : -1;
+  if (s < 0 && roots) s = EV.findIndex(e => roots.has(taskKey(e)));          // this canvas, from its first step
+  if (s < 0) { s = EV.length - 1; while (s > 0 && EV[s].ts - EV[s - 1].ts < 600 && EV.length - s < 200) s--; }
+  deciding = null; rp = {i: s - 1, roots}; render(); for (const id of NODE.keys()) seen.add(id);
+  const t = sel && taskBy(sel); rpTimer = setTimeout(tickReplay, 600);
+};
+
+/* ================= data ================= */
+let UI = 0;
+async function pull() {
+  const [s, l] = await Promise.all([fetch("api/stats").then(r => r.json()), fetch("api/events?limit=500").then(r => r.json())]);
+  if (!s.ok || !l.ok) throw new Error("bad answer");
+  [s.operator, ...(s.agents || []), ...(s.workers || [])].forEach((n, i) => { AV[n] = `assets/avatar-${i ? (i - 1) % 5 + 1 : 0}.png`; });
+  if (l.ui) { if (UI && l.ui !== UI && !rp) { location.reload(); return; } UI = l.ui; }   // page file changed on disk: load the new one
+  D = s; EV = l.events || []; GOALS = l.goals || []; LABELS = l.labels || {}; ATTACHED = l.attached || {}; RESULTS = l.results || {}; PARENT = l.parents || {}; SCN = l.scenes || {}; skew = s.now - Date.now() / 1000;
+  if (typeof ctx === "number" && ctx && !GOALS.some(g => g.id === ctx)) ctx = 0;
+  TITLE.clear();
+  for (const [k, v] of Object.entries(LABELS)) if (k[0] === "t" && v.title) TITLE.set(k.slice(1), v.title);     // a name the person gave it wins
+  for (const e of EV) { const k = taskKey(e); if (k && ["dispatch", "queued", "claim"].includes(e.type) && !TITLE.has(k)) TITLE.set(k, clean(e.text)); }
+}
+async function loadScenes() { try { const r = await fetch("api/scenes").then(r => r.json()); SCL = r.scenes || []; } catch (e) {} }
+async function load() {
+  try { await pull(); if (!rp) render(); if (drOpen() && !rp) { const t = taskBy(sel); if (t && (t.status !== "ok" || t.ref !== detailRef)) loadDetail(); } }
+  catch (e) { $("conn").className = ""; $("conn").textContent = "连不上信箱，重试中"; }
+}
+setInterval(() => { for (const n of document.querySelectorAll("[data-since]")) n.textContent = (n.dataset.pre || "") + dur(now() - Number(n.dataset.since)); }, 1000);
+
+/* ================= splash ================= */
+let orbOn = true;
+(function orb() {
+  const cv = $("orb"), g = cv.getContext("2d"), S = 440, R = 196, step = 15;
+  (function f(ms) {
+    if (!orbOn) return;
+    const t = ms / 1000; g.clearRect(0, 0, S, S);
+    for (let y = step / 2; y < S; y += step) for (let x = step / 2; x < S; x += step) {
+      const dx = x - S / 2, dy = y - S / 2, d = Math.hypot(dx, dy); if (d > R) continue;
+      const rim = Math.min(1, (R - d) / 46), wave = .5 + .5 * Math.sin(dx * .028 + t * 1.5) * Math.cos(dy * .03 - t * 1.1), ring = .5 + .5 * Math.sin(d * .06 - t * 2.6);
+      const b = rim * (.1 + .9 * wave * ring);
+      g.fillStyle = `rgba(214,226,255,${(.12 + .88 * b).toFixed(3)})`;
+      g.beginPath(); g.arc(x, y, 1.3 + 3.4 * b, 0, 6.2832); g.fill();
+    }
+    requestAnimationFrame(f);
+  })(0);
+})();
+function sstep(p, s) { $("sfill").style.width = Math.round(p * 100) + "%"; $("stext").textContent = s; }
+/* ================= settings ================= */
+let tab = "me", pick = "";
+async function loadSet() { try { const r = await fetch("api/settings").then(r => r.json()); SET = r.settings || {}; CAT = r.catalog || []; } catch (e) {} applySet(); }
+async function saveSet(k, v) {
+  SET[k] = v; applySet(); drawSet();
+  if (k === "mode" || k === "lead") { const ws = D.workers || [], a = (D.agents || []); $("to").value = SET.mode === "direct" ? ws[0] : "lead:" + (a.includes(SET.lead) ? SET.lead : a[0]); drawBar(); }
+  try { await post("api/settings", {[k]: v}); } catch (e) { toast("没存上：" + e.message, true); }
+}
+function applySet() { document.documentElement.classList.toggle("nomotion", SET.motion === "off"); document.documentElement.lang = SET.lang === "en" ? "en" : "zh-CN"; if (window.retranslate) window.retranslate(); }
+const seg = (k, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-setk="${k}" data-setv="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
+function drawSet() {
+  document.querySelectorAll(".snav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  const agents = D.agents || [], ws = D.workers || [];
+  let h = "";
+  if (tab === "me") {
+    h = `<div class="me"><span class="face">${avatar(me())}</span><div><b>${esc(cap(me()))}</b><span>这张协作台是你的。你说要什么，助手和工人去办。</span></div></div>`
+      + `<div class="srow"><div><b>语言</b><span>界面用哪种语言。任务内容不翻译，他们写什么就是什么。</span></div>${seg("lang", SET.lang === "en" ? "en" : "zh", [["zh", "中文"], ["en", "English"]])}</div>`
+      + `<div class="srow"><div><b>平时怎么派活</b><span>交给主助手：你只说需求，他来拆成几件、分给合适的人。自己选人：你直接点名谁做什么。</span></div>${seg("mode", SET.mode === "direct" ? "direct" : "lead", [["lead", "交给主助手"], ["direct", "自己选人"]])}</div>`
+      + `<div class="srow"><div><b>主助手是谁</b><span>负责接你的需求、拆活、分人、最后验收的那一位。</span></div>${seg("lead", agents.includes(SET.lead) ? SET.lead : agents[0], agents.map(a => [a, cap(a)]))}</div>`
+      + `<div class="srow"><div><b>动效</b><span>卡片长出来、光点沿着线走的那些动画。嫌晃眼可以关。</span></div>${seg("motion", SET.motion === "off" ? "off" : "on", [["on", "开"], ["off", "关"]])}</div>`;
+  } else if (tab === "agents") {
+    const here = [...agents.map(a => [a, "助手"]), ...ws.map(w => [w, "工人"])];
+    // one state per agent, each with its own colour and words, so "ready" and "not yet" are told apart at a glance
+    const state = a => a.joined ? "in" : !a.installed ? "none" : a.setup && a.setup.phase === "running" ? "busy" : !a.check ? "untried" : a.check.ok ? "ready" : "broken";
+    const why = a => { const t = (a.check && a.check.said || "").replace(/^.*?(error|Error)[:：]?\s*/, ""); return /no longer supported/i.test(t) ? "这种登录方式已被停用" : /location is not supported|not available in your (country|region)/i.test(t) ? "所在地区不支持" : /login|log in|auth|sign in|credential|api.?key|token/i.test(t) ? "还没登录" : /quota|limit|429/i.test(t) ? "额度用完了" : "试了没通"; };
+    const badge = {in: ["✓ 已在台上", "in"], ready: ["✓ 试过能用，可以接进来", "ok"], untried: ["装了，还没试", "has"], busy: ["正在安装…", "has"], none: ["没装", ""]};
+    const card = a => { const st = state(a), [t, k] = st === "broken" ? ["✕ " + why(a), "bad"] : badge[st];
+      return `<button class="ag s-${st}${pick === a.id ? " on" : ""}" data-pick="${a.id}"><b>${esc(a.name)}</b><span>${esc(a.by)}</span><i class="${k}">${t}</i></button>` + (pick === a.id ? `<div style="grid-column:1/-1;margin:-4px 0 6px">${howTo(a)}</div>` : ""); };
+    const groups = [["ready", "能用了，点「接进来」就上台"], ["untried", "装了，还没试过能不能用"], ["broken", "装了，但现在用不了"], ["busy", "正在安装"], ["none", "这台电脑上没装"]];
+    const sec = (title, n, body) => `<div class="csec"><span>${title}</span><em>${n}</em></div>${body}`;
+    h = `<h2>智能体</h2><p class="lead">绿色打勾的是好了的；红色打叉的是装了但用不了，后面写着原因；灰色的是还没装。点任何一张，下面告诉你下一步做什么。</p>`
+      + sec("已在台上", here.length, `<div class="cat" style="margin-bottom:6px">${here.map(([n, r]) => `<div class="ag s-in" style="cursor:default;display:flex;gap:10px;align-items:center"><span class="pav" style="width:34px;height:34px;border-radius:10px;flex:none">${avatar(n)}</span><div><b>${esc(cap(n))}</b><span>${r}</span><i class="in" style="margin-top:4px">✓ 已在台上</i></div></div>`).join("")}</div>`)
+      + (CAT.some(a => state(a) === "untried") ? `<div class="jrow" style="margin-top:14px"><button class="jbtn" data-tryall="1">把「装了还没试」的都试一遍</button></div>` : "")
+      + groups.map(([k, title]) => { const xs = CAT.filter(a => state(a) === k); return xs.length ? sec(title, xs.length, `<div class="cat" style="margin-bottom:6px">${xs.map(card).join("")}</div>`) : ""; }).join("");
+  } else {
+    h = `<h2>关于</h2><p class="lead">协作台是一张看得见过程的派活桌：你说一件事，谁接了、每一步做了什么、交回来怎么样，都在画布上长出来。</p>`
+      + `<div class="srow"><div><b>信箱地址</b><span>${esc(location.origin + location.pathname.replace(/canvas$/, ""))}</span></div></div>`
+      + `<div class="srow"><div><b>快捷键</b><span>0 或 F：全览　/：开始打字　Esc：关掉右边的详情　滚轮：平移　⌘ + 滚轮：缩放</span></div></div>`
+      + `<div class="srow"><div><b>数据在哪</b><span>全在你自己这台机器的一个 SQLite 文件里，不经过别人的服务器。</span></div></div>`;
+  }
+  $("sbody").innerHTML = h;
+}
+let joinSt = {};      // id -> {busy, ok, msg}
+function howTo(c) {
+  const st = joinSt[c.id] || {}, note = st.msg ? `<p class="jmsg ${st.ok ? "ok" : "bad"}">${esc(st.msg)}</p>` : "";
+  const site = c.url ? `<a class="jbtn" href="${esc(c.url)}" target="_blank" rel="noopener">打开官网</a>` : "";
+  if (c.joined) return `<div class="how"><b>${esc(c.name)} 已经在台上</b><p>派活时在输入框选它，或者让主助手分给它。它干活的每一步会出现在画布上。</p>${site}</div>`;
+  const su = c.setup || {}, running = su.phase === "running";
+  const log = su.lines && su.lines.length ? `<pre class="jlog">${esc(su.lines.join("\n"))}</pre>` : "";
+  if (!c.installed) return `<div class="how"><b>先把 ${esc(c.name)} 装到这台电脑上</b>`
+    + (c.install ? `<p>点「一键安装」，协作台替你跑官方的安装命令，下面能看到进度；装完会自动检测。想自己装也可以复制这行去终端。</p><div class="jcmd"><pre>${esc(c.install)}</pre><button class="jbtn" data-copy="${esc(c.install)}">复制</button></div>`
+                 : `<p>这个没有我们核实过的一行安装命令，按官网的说明装，装好点「重新检测」。</p>`)
+    + `<div class="jrow">${c.install ? `<button class="jbtn pri" data-install="${c.id}"${running ? " disabled" : ""}>${running ? "正在安装…" : su.phase === "failed" ? "再装一次" : "一键安装"}</button>` : ""}${site}<button class="jbtn" data-recheck="1">重新检测</button></div>`
+    + (su.phase === "failed" ? `<p class="jmsg bad">没装上，看下面最后几行是什么错。常见的是缺 Node.js（npm 开头的命令需要它），或者网络不通。</p>` : "") + log + note + `</div>`;
+  if (!c.can_join) return `<div class="how"><b>把 ${esc(c.name)} 接进来</b><p>这个信箱启动时没指定 workers.json，不能在这里一键接入。在 workers.json 里加下面这段，再起一个 <code>worker.py ${esc(c.id)}</code>。</p><pre>"${esc(c.id)}": ${esc(JSON.stringify({cmd: c.cmd, timeout: 1800}))}</pre></div>`;
+  return `<div class="how"><b>把 ${esc(c.name)} 接进来</b><p>这台电脑上已经装了${su.phase === "done" ? "（刚装好）" : ""}。三步：没登录过先点「去登录」，会开一个终端窗口带你登录；然后「试一下」，让它回一句 OK；通了再点「接进来」，它就出现在左边名单里，可以派活。</p>`
+    + `<div class="jrow"><button class="jbtn" data-login="${c.id}">去登录</button><button class="jbtn" data-join="check" data-id="${c.id}"${st.busy ? " disabled" : ""}>${st.busy === "check" ? "正在试…" : "试一下"}</button>`
+    + `<button class="jbtn pri" data-join="join" data-id="${c.id}"${st.busy ? " disabled" : ""}>${st.busy === "join" ? "正在接…" : "接进来"}</button>${site}</div>${note}</div>`;
+}
+let instTimer = 0;
+async function install(id) {
+  try { await fetch("api/install", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({id})}); } catch (e) {}
+  clearInterval(instTimer);
+  instTimer = setInterval(async () => {
+    await loadSet(); if ($("modal").classList.contains("open")) drawSet();
+    const c = CAT.find(a => a.id === id), ph = c && c.setup && c.setup.phase;
+    if (ph !== "running") { clearInterval(instTimer); if (c && c.installed) join(id, "check"); }
+  }, 1200);
+  await loadSet(); drawSet();
+}
+async function login(id) {
+  try {
+    const r = await fetch("api/login", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({id})}).then(r => r.json());
+    joinSt[id] = r.ok ? {ok: true, msg: r.opened ? "开了一个终端窗口，按里面的提示登录；登录好关掉它，回来点「试一下」。" : "在终端里运行：" + r.command + "，登录好回来点「试一下」。"}
+                      : {ok: false, msg: r.error || "开不了终端"};
+  } catch (e) { joinSt[id] = {ok: false, msg: "连不上信箱"}; }
+  drawSet();
+}
+async function join(id, step) {
+  joinSt[id] = {busy: step}; drawSet();
+  try {
+    const r = await fetch("api/join", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({id, step})}).then(r => r.json());
+    joinSt[id] = r.ok ? {ok: true, msg: step === "join" ? "接好了，左边名单里有它了，可以派活。" : "通了，它回了：" + (r.said || "OK").slice(-120)}
+                      : {ok: false, msg: "没通：" + (r.error || "不知道为什么") + (/login|登录|auth|key|token/i.test(r.error || "") ? "。先点「去登录」，登录好再回来试。" : "")};
+    await loadSet(); if (r.ok && step === "join") load();
+  } catch (e) { joinSt[id] = {ok: false, msg: "连不上信箱"}; }
+  drawSet();
+}
+$("setBtn").onclick = () => { drawSet(); $("modal").classList.add("open"); };
+$("modal").addEventListener("click", e => {
+  const b = e.target.closest("[data-set],[data-tab],[data-setk],[data-pick],[data-join],[data-copy],[data-recheck],[data-install],[data-login],[data-tryall]");
+  if (e.target === $("modal") || b && b.dataset.set === "close") return $("modal").classList.remove("open");
+  if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; drawSet(); }
+  else if (b.dataset.setk) saveSet(b.dataset.setk, b.dataset.setv);
+  else if (b.dataset.join) join(b.dataset.id, b.dataset.join);
+  else if (b.dataset.install) install(b.dataset.install);
+  else if (b.dataset.tryall) { b.disabled = true; b.textContent = "正在挨个试…"; (async () => { for (const a of CAT.filter(a => a.installed && !a.joined && !a.check)) await join(a.id, "check"); await loadSet(); drawSet(); })(); }
+  else if (b.dataset.login) login(b.dataset.login);
+  else if (b.dataset.copy) { navigator.clipboard.writeText(b.dataset.copy).then(() => { b.textContent = "已复制"; setTimeout(() => b.textContent = "复制", 1500); }).catch(() => {}); }
+  else if (b.dataset.recheck) { b.textContent = "检测中…"; loadSet().then(drawSet); }
+  else if (b.dataset.pick) { pick = pick === b.dataset.pick ? "" : b.dataset.pick; drawSet(); const h = $("sbody").querySelector(".how"); if (h) h.scrollIntoView({behavior: "smooth", block: "nearest"}); }
+});
+
+/* ================= English (a DOM-level translator: UI phrases only, task content is left as written) ================= */
+const EXACT = {"结果": "Result", "交回来的结果": "Handed back", "文字": "Text", "点开看全部": "Open in full", "新建子任务": "New sub-task", "新建一件事": "New task", "新建、改名、置顶、归档": "New, rename, pin, archive", "存一份": "Save a copy", "存一份到电脑上": "Save a copy", "松手放进来": "Drop to attach", "会跟着你下一句话一起交出去": "They go out with your next message", "你给的附件": "Your attachments",
+  "点开看": "Open", "拿掉": "Remove", "正在放进来…": "Adding…", "正在读…": "Reading…", "没读出来": "Could not read it", "这张图打不开": "This picture cannot be opened",
+  "新的一件事": "New", "已归档": "Archived", "置顶": "Pin", "取消置顶": "Unpin", "改名": "Rename", "归档": "Archive", "放回列表": "Unarchive", "双击": "double-click", "还没开始": "not started",
+  "置顶了": "Pinned", "不置顶了": "Unpinned", "放回列表了": "Back in the list", "归档了，在最下面「已归档」里": "Archived — see \"Archived\" at the bottom", "还没有子任务": "no sub-tasks yet",
+  "你": "You", "我": "Me", "停": "Stop", "开": "On", "关": "Off", "中文": "中文", "检查": "review", "决定": "decide", "拍板": "decide", "分": "min", "版": "", "了": "",
+  "画布": "Canvas", "群聊": "Chat", "设置": "Settings", "智能体": "Agents", "关于": "About", "回放": "Replay", "跟随": "Follow", "全览": "Fit all", "在办": "Open", "办完": "Done", "办完了": "Done",
+  "主任务": "Goal", "已停": "Stopped", "停了": "stopped", "停掉": "Stop", "停掉了": "stopped", "停掉这件事": "Stop this", "确定停掉？再点一下": "Stop it? Click again", "汇总": "merge", "全部办完": "all done", "派出": "sent", "接单": "claimed", "交回": "handed back", "打回": "sent back", "收下": "Accept", "没做成": "failed", "要拍板": "needs you",
+  "等着": "waiting", "等你": "your call", "打回重做": "Send back", "改完了，再审一轮": "Fixed — review again", "试一下": "Try it", "已在台上": "On the board", "✓ 已在台上": "✓ On the board", "✓ 试过能用，可以接进来": "✓ Works — ready to add", "装了，还没试": "Installed, not tried", "没装": "Not installed", "能用了，点「接进来」就上台": "Works — click Add to put it on the board", "装了，还没试过能不能用": "Installed, not tried yet", "装了，但现在用不了": "Installed but not working", "正在安装": "Installing", "这台电脑上没装": "Not installed on this computer", "✕ 这种登录方式已被停用": "✕ This sign-in was retired", "✕ 所在地区不支持": "✕ Region not supported", "✕ 还没登录": "✕ Not signed in", "✕ 额度用完了": "✕ Out of quota", "✕ 试了没通": "✕ Did not respond", "一键安装": "Install", "正在安装…": "Installing…", "再装一次": "Install again", "重新检测": "Check again", "去登录": "Sign in", "接进来": "Add to board", "打开官网": "Official site", "复制": "Copy", "已复制": "Copied", "装好了，重新检测": "Installed — check again", "正在试…": "Trying…", "正在接…": "Adding…", "收起中间这些步": "Fold these steps", "点开，在右边看全部": "click to see all on the right", "点开，看最近几步": "click to see the latest steps", "上一轮每条你怎么处理的：改了哪几条，哪几条不改、为什么": "What did you do with each point: which you fixed, which you kept and why",
+  "写一句每条怎么处理的，复核只看这些": "Say what you did with each point — that is all the re-check sees", "发去复核": "Send for re-check", "不套场景": "No scene", "场景": "Scene",
+  "随便问": "Quick question", "各出一份方案": "Independent plan", "帮我看方案": "Check my plan", "派活": "Hand off", "审改动": "Review changes", "发回去重做": "Send back", "取消": "Cancel", "再派一次": "Try again", "算了，就这样": "Leave it", "重派": "Re-dispatch", "重新派出去": "Re-dispatch",
+  "协作台": "Collab Desk", "连接中": "connecting", "已连上信箱": "connected", "演示数据": "demo data", "语言": "Language", "动效": "Motion", "快捷键": "Shortcuts", "信箱地址": "Mailbox address", "数据在哪": "Where the data lives",
+  "交给主助手": "Lead splits it", "自己选人": "I pick", "主助手是谁": "Who leads", "平时怎么派活": "Default way to hand out work", "单独一件事": "Standalone", "新主任务": "New goal", "收下了": "Accepted", "好了": "Ready",
+  "点开的这一步": "This step", "他交回来的话": "What came back", "留下的文件": "Files left", "在哪干的": "Worked in", "展开每一步": "Show every step", "收起步骤": "Fold steps", "画布还是空的": "The canvas is empty",
+  "已在台上": "on the desk", "本机已装，可接入": "installed here", "本机没装": "not installed", "现在没有在办的事": "Nothing open right now", "没找到": "Nothing found", "这个得你拍板": "This one needs you", "这件事到此为止": "Closed"};
+const RULES = [
+  [/(\S+) 还没看到/, "$1 hasn't seen it yet"], [/(\S+) 看到了，在想怎么拆/, "$1 has seen it and is working out the split"], [/(\S+) 在拆 · 已经 (\d+) 步/, "$1 is splitting it · $2 steps so far"], [/(\S+) 在拆/, "$1 is splitting it"], [/在拆 · /, "Splitting · "],
+  [/(\d+) 件在办 · (\d+) 件办完/, "$1 open · $2 done"], [/主任务 · (\d+)\/(\d+) 办完/, "Goal · $1/$2 done"], [/(\d+) \/ (\d+) 件子任务办完/, "$1 / $2 sub-tasks done"],
+  [/等 (\S+) 拆活、分人/, "waiting for $1 to split it up"], [/交给 (\S+) 了，他来拆、来分/, "Handed to $1 to split up"], [/交给 (\S+) 来分/, "Let $1 split it"], [/派给 (\S+) 了/, "Sent to $1"],
+  [/把这件事派给 (\S+)/, "Assigned to $1"], [/接单，重做第 (\d+) 版/, "Claimed — attempt $1"], [/做完了，交回第 (\d+) 版/, "Done — attempt $1 handed back"], [/接单，开始做/, "Claimed, starting"],
+  [/做完了，交回检查/, "Done, handed back for review"], [/检查通过，收下/, "Checked and accepted"], [/全过程 · (\d+) 步/, "Timeline · $1 steps"], [/做了 (\d+) 步/, "$1 steps"], [/前面 (\d+) 步/, "$1 earlier steps"],
+  [/第 (\d+) 步/, "step $1"], [/· 第 (\d+) 版/, "· attempt $1"], [/· 第 (\d+) 轮/, "· round $1"], [/… 中间还有 (\d+) 步，点开/, "… $1 more steps, click to show"], [/前面还有 (\d+) 步/, "$1 earlier steps"], [/第 (\d+) 轮复核派出去了/, "Round $1 sent for re-check"], [/^改完了，发去再审一轮$/, "Fixed — sent for another look"], [/(\d+) 步/, "$1 steps"], [/最后一步：/, "last: "], [/点开，看每一步/, "click to see each step"],
+  [/等 (\S+) 接单/, "waiting for $1 to claim"], [/等 (\S+) 检查/, "waiting for $1 to review"], [/等 (\S+) (决定|拍板)/, "waiting for $1 to decide"], [/等 (\S+) 重派/, "waiting for $1 to re-dispatch"], [/等你检查/, "waiting for your review"],
+  [/打回了，等/, "sent back — waiting for"], [/没做成，等你决定/, "failed — your call"], [/没做成，等/, "failed — waiting for"], [/(\S+) 在做：/, "$1 working: "], [/在做 · /, "working on · "], [/(\S+) 做的 · /, "by $1 · "],
+  [/你 派出 · /, "from you · "], [/(\S+) 派出 · /, "from $1 · "], [/你 做的 · /, "by you · "], [/没做成：/, "Failed: "], [/派出 · /, "sent · "], [/已经等了 /, "waiting "], [/正在做 · /, "working · "], [/(\d+) 分 (\d+) 秒/, "$1m $2s"], [/(\d+) 秒/, "$1s"], [/(\d+) 小时/, "$1h"], [/· 用时 /, "· took "],
+  [/手里有一件要检查 · /, "has one to review · "], [/手里有一件要决定 · /, "has one to decide · "], [/助手 · 空着/, "agent · idle"], [/工人 · 空着/, "worker · idle"], [/你 · 空着/, "you · idle"], [/· 空着/, "· idle"],
+  [/助手 · 已在台上/, "agent · on the desk"], [/工人 · 已在台上/, "worker · on the desk"], [/任务书（这一版）/, "Brief (this attempt)"], [/任务书/, "Brief"], [/你 → (\S+) 分工/, "You → $1 leads"], [/(\S+) → (\S+) 分工/, "$1 → $2 leads"],
+  [/交回来了，收下还是打回？/, "handed it back — accept or send back?"], [/没做成，再派一次还是算了？/, "failed — try again or leave it?"], [/打回：/, "Sent back: "], [/· 正往这下面派/, "· adding under this"],
+  [/回放中 · 再点一下「回放」停下/, "Replaying · click Replay again to stop"], [/说你想要什么就行，(\S+) 来拆成几件、分给合适的人/, "Say what you want — $1 splits it up and hands the pieces out"],
+  [/要他做什么？写清楚要什么、放哪儿、做到什么算完/, "What should they do? Say what you want, where it goes, and what counts as done"], [/主任务叫什么？比如：周五答辩的全部材料/, "Name the goal, e.g. everything for Friday's defence"],
+  [/在「(.+)」下面再派一件子任务：要他做什么？/, "Another sub-task under “$1”: what should they do?"], [/挂在「(.+)」下面/, "Under “$1”"], [/＋ 新开一个主任务/, "+ New goal"], [/找一件事/, "Find a task"],
+  [/说需求，让主助手来拆、来分/, "Say what you want; the lead splits it"], [/自己选人，直接派/, "Pick someone yourself"], [/还没有子任务，在下面派第一件/, "No sub-tasks yet — dispatch the first one below"],
+  [/主任务开好了，现在往它下面派子任务/, "Goal opened — now dispatch sub-tasks under it"], [/发回去了，等他接单/, "Sent back — waiting for them to claim"], [/没派出去：/, "Not sent: "], [/没交出去：/, "Not handed over: "], [/没开成：/, "Not opened: "], [/没存上：/, "Not saved: "], [/没成功/, "Failed"],
+  [/写一句哪里不对，下一版才知道改什么/, "Say what is wrong, so the next attempt knows what to fix"], [/哪里不对？下一版只会看到这句话，写具体点/, "What is wrong? The next attempt only sees this line — be specific"],
+  [/在下面写一句话，派给一个工人。/, "Write one line below and hand it to a worker."], [/他接单、每做一步、交回来，都会在这里长出一张卡片。/, "Claiming, every step, and the hand-back each grow a card here."],
+  [/这张协作台是你的。你说要什么，助手和工人去办。/, "This desk is yours. You say what you want; agents and workers get it done."], [/界面用哪种语言。任务内容不翻译，他们写什么就是什么。/, "Language of the interface. Task content is never translated."],
+  [/交给主助手：你只说需求，他来拆成几件、分给合适的人。自己选人：你直接点名谁做什么。/, "Lead splits it: you state the need, the lead breaks it down and assigns it. I pick: you name who does what."],
+  [/负责接你的需求、拆活、分人、最后验收的那一位。/, "The one who takes your request, splits it, assigns it and checks the result."], [/卡片长出来、光点沿着线走的那些动画。嫌晃眼可以关。/, "Cards growing in and lights travelling along the lines. Turn off if distracting."],
+  [/现在在这张台子上的有 (\d+) 位。下面是能接进来的常见命令行智能体：绿色是已经在台上的，蓝色是这台电脑上装了、可以接进来的。/, "$1 are on this desk now. Below are common command-line agents you can add; green ones are on the desk, blue ones are installed on this computer."],
+  [/把 (.+) 接进来/, "Add $1"], [/这台电脑上没找到/, "This computer has no"], [/这个命令，先按它官网的办法装好。/, "command — install it first. "],
+  [/在 workers\.json 里加下面这一段，把名字加进启动信箱时的 MAILBOX_WORKERS，再起一个/, "Add the block below to workers.json, add the name to MAILBOX_WORKERS, then start"],
+  [/，它就会出现在左边名单里。命令是预设的，接之前先自己在终端跑一次确认能用。/, " — it then shows up in the list on the left. The command is a preset; run it once in a terminal first."],
+  [/协作台是一张看得见过程的派活桌：你说一件事，谁接了、每一步做了什么、交回来怎么样，都在画布上长出来。/, "A desk where handed-out work stays visible: who claimed it, each step, and how it came back all grow on the canvas."],
+  [/0 或 F：全览　\/：开始打字　Esc：关掉右边的详情　滚轮：平移　⌘ \+ 滚轮：缩放/, "0 or F: fit all   /: start typing   Esc: close the detail   wheel: pan   ⌘ + wheel: zoom"],
+  [/全在你自己这台机器的一个 SQLite 文件里，不经过别人的服务器。/, "All in one SQLite file on your own machine; nothing passes through anyone else's server."],
+  [/^(\d+) 个文件$/, "$1 files"], [/把这张画布上的事从头放一遍/, "Replay this canvas from the start"], [/只放这张画布 · /, "this canvas only · "], [/这张画布上还没有可以回放的步骤/, "Nothing to replay on this canvas yet"], [/有新的一步时，画面自动跟过去/, "Follow new steps automatically"], [/把所有事放进一屏/, "Fit everything on screen"],
+  [/这件事挂在哪个主任务下面/, "Which goal this goes under"], [/派给谁/, "Who gets it"], [/派出去（回车）/, "Send (Enter)"], [/关上（Esc）/, "Close (Esc)"], [/缩小/, "Zoom out"], [/放大/, "Zoom in"],
+  [/连上信箱…/, "Connecting to the mailbox…"], [/连不上信箱，正在重试…/, "Mailbox unreachable, retrying…"], [/连不上信箱，重试中/, "unreachable, retrying"], [/叫醒 (.+)…/, "Waking $1…"], [/把事情铺到画布上…/, "Laying things out on the canvas…"], [/正在醒来…/, "Waking up…"],
+];
+const ZH = /[一-鿿]/, orig = new WeakMap(), ATTRS = ["placeholder", "title", "label"];
+function tr(t) { const k = t.trim(); if (!k || !ZH.test(k)) return t; if (k in EXACT) return t.replace(k, EXACT[k]); let o = t; for (const [re, to] of RULES) { if (re.test(o)) o = o.replace(re, to); if (!ZH.test(o)) break; } return o; }
+function trNode(n) {
+  if (n.nodeType === 3) { if (!ZH.test(n.nodeValue) || n.parentElement && n.parentElement.closest("script,style,#chat,[data-raw]")) return; const o = tr(n.nodeValue); if (o !== n.nodeValue) { orig.set(n, [n.nodeValue, o]); n.nodeValue = o; } return; }
+  if (n.nodeType !== 1 || n.matches("script,style,iframe,[data-raw]")) return;
+  for (const a of ATTRS) { const v = n.getAttribute(a); if (v && ZH.test(v)) { const o = tr(v); if (o !== v) { n.setAttribute("data-zh-" + a, v); n.setAttribute(a, o); } } }
+  for (const c of n.childNodes) trNode(c);
+}
+let mo = null;
+window.retranslate = () => {
+  const en = SET.lang === "en";
+  if (mo) { mo.disconnect(); mo = null; }
+  if (!en) {   // back to Chinese: put back what we changed
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+    while ((n = w.nextNode())) { const p = orig.get(n); if (p && n.nodeValue === p[1]) n.nodeValue = p[0]; }
+    for (const a of ATTRS) document.querySelectorAll(`[data-zh-${a}]`).forEach(e => { e.setAttribute(a, e.getAttribute("data-zh-" + a)); e.removeAttribute("data-zh-" + a); });
+    document.title = "协作台"; return;
+  }
+  trNode(document.body); document.title = "Collab Desk";
+  mo = new MutationObserver(list => { mo.disconnect(); for (const m of list) { if (m.type === "characterData") trNode(m.target); else if (m.type === "attributes") trNode(m.target); else m.addedNodes.forEach(trNode); } watch(); });
+  const watch = () => mo.observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS});
+  watch();
+};
+
+async function boot() {
+  if (/Electron/i.test(navigator.userAgent)) document.documentElement.classList.add("electron");
+  const t0 = performance.now();
+  sstep(.18, "连上信箱…");
+  await Promise.all([loadSet(), loadScenes()]);
+  for (;;) { try { await pull(); break; } catch (e) { sstep(.18, "连不上信箱，正在重试…"); await sleep(1500); } }
+  sstep(.55, `叫醒 ${[...(D.agents || []), ...(D.workers || [])].map(cap).join("、") || "大家"}…`);
+  await sleep(520);
+  sstep(.85, "把事情铺到画布上…");
+  await sleep(Math.max(380, 1500 - (performance.now() - t0)));
+  sstep(1, "好了");
+  await sleep(380);
+  $("splash").classList.add("gone"); setTimeout(() => { orbOn = false; }, 700);
+  render();
+  const open = tasks.filter(t => t.status !== "ok");
+  cam = {x: 0, y: 0, s: 1}; apply(false);
+  if (shown.length) { fit(); world.classList.remove("fly"); apply(false); }
+  booted = true;
+  setInterval(load, 1500);
+}
+boot();
+</script>
+</body>
+</html>

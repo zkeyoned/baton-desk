@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Agent Mailbox · 协作看板</title>
+<style>
+:root{
+  --bg:#f4f5f7;--card:#fff;--ink:#18181b;--sub:#6b6b76;--line:#e4e4e9;
+  --blue:#0a84ff;--purple:#bf5af2;--green:#30a46c;--amber:#c27c0e;--red:#e5484d;--gray:#8e8e93;
+  --chip:#f0f0f4;--shadow:0 1px 2px rgba(0,0,0,.05),0 6px 20px rgba(0,0,0,.03);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0b0b0d;--card:#17171a;--ink:#f2f2f5;--sub:#9a9aa2;--line:#2a2a30;--chip:#232329;
+        --amber:#e0a43a;--gray:#98989d;--shadow:0 1px 2px rgba(0,0,0,.4)}
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+main{max-width:1180px;margin:0 auto;padding:20px 18px 56px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:6px 0 18px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--blue),var(--purple));display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:17px;letter-spacing:-.02em}
+h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-.02em}
+.tagline{color:var(--sub);font-size:12.5px;margin-top:1px}
+.head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{font-size:12px;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 11px;white-space:nowrap}
+.pill b{color:var(--ink);font-weight:600}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:var(--green);margin-right:5px;vertical-align:1px}
+.dot.err{background:var(--red)}
+button.refresh{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:6px 13px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+button.refresh:hover{border-color:var(--sub)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 16px;box-shadow:var(--shadow);min-width:0}
+.panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.panel-head h2{font-size:15px;margin:0;font-weight:650;letter-spacing:-.01em}
+.panel-head h2 span{color:var(--sub);font-size:11.5px;font-weight:500;margin-left:6px;letter-spacing:0}
+.hint{color:var(--sub);font-size:12px}
+.who{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.who .w{border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.who .w.busy{border-color:var(--blue)}
+.who .nm{font-weight:650;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.who .st{font-size:11px;color:var(--sub);margin-left:auto;font-weight:500}
+.who .w.busy .st{color:var(--blue)}
+.who .t{font-size:12.5px;margin-top:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .l{font-size:11.5px;color:var(--sub);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.seq-wrap{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:12px}
+.seq-wrap svg{display:block}
+.seq-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:var(--sub)}
+.seq-bar button{appearance:none;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:99px;padding:3px 10px;font:inherit;font-size:11.5px;cursor:pointer}
+.seq-bar button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+#alerts{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.alert{background:rgba(229,72,77,.09);color:var(--red);border:1px solid rgba(229,72,77,.18);border-radius:12px;padding:9px 14px;font-size:13px}
+.demo{background:rgba(194,124,14,.12);color:var(--amber);border:1px solid rgba(194,124,14,.25);border-radius:12px;padding:9px 14px;font-size:13px;margin-bottom:14px}
+/* flow */
+.flow-wrap{max-width:640px;margin:2px auto 4px}
+.flow-wrap svg{width:100%;height:auto;display:block;overflow:visible}
+.edge{fill:none;stroke-linecap:round}
+.edge-label{font-size:9.5px;font-weight:600;fill:var(--sub)}
+.node-name{font-size:11.5px;font-weight:650;fill:var(--ink);text-anchor:middle}
+.node-sub{font-size:9px;fill:var(--sub);text-anchor:middle}
+.pairs{display:flex;flex-direction:column;gap:2px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.pair{display:flex;align-items:center;gap:10px;padding:7px 2px;border-radius:8px;font-size:13px;min-width:0}
+.pair:hover{background:var(--chip)}
+.pair .who{display:flex;align-items:center;gap:6px;white-space:nowrap;min-width:146px}
+.pair .swatch{width:8px;height:8px;border-radius:3px;flex:none}
+.pair .arrow{color:var(--sub);font-size:12px}
+.pair .bar{flex:1;height:6px;border-radius:99px;background:var(--chip);overflow:hidden;min-width:40px}
+.pair .bar i{display:block;height:100%;border-radius:99px;background:var(--blue)}
+.pair .cnt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;min-width:42px;text-align:right}
+.pair .when{color:var(--sub);font-size:12px;white-space:nowrap;min-width:70px;text-align:right}
+.cols{display:grid;grid-template-columns:1.3fr .9fr;gap:16px;margin-top:16px;align-items:start}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+/* ticket stats */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:560px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{appearance:none;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:13px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--ink);transition:border-color .15s,background .15s}
+.tile:hover{border-color:var(--sub)}
+.tile.on{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+.tile .num{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+.tile .lbl{font-size:12px;font-weight:600;margin-top:1px}
+.tile .en{font-size:10.5px;color:var(--sub)}
+.tile.queued{color:var(--blue)}.tile.active{color:var(--amber)}.tile.done{color:var(--green)}.tile.failed{color:var(--red)}
+.tile .num,.tile .lbl{color:var(--ink)}
+.bar-stack{display:flex;height:9px;border-radius:99px;overflow:hidden;background:var(--chip);margin:13px 0 4px}
+.bar-stack i{display:block;height:100%;transition:width .3s}
+.filter-note{font-size:12px;color:var(--sub);margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.filter-note button{appearance:none;border:0;background:none;color:var(--blue);font:inherit;font-size:12px;cursor:pointer;padding:0}
+.tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:9px;margin-top:11px}
+.task{border:1px solid var(--line);border-radius:13px;padding:10px 12px;min-width:0;background:var(--bg)}
+.task-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px}
+.stage{font-size:10.5px;font-weight:600;padding:1.5px 7px;border-radius:99px;white-space:nowrap}
+.stage.queued{background:rgba(10,132,255,.13);color:var(--blue)}
+.stage.working{background:rgba(10,132,255,.13);color:var(--blue)}
+.stage.review{background:rgba(194,124,14,.15);color:var(--amber)}
+.stage.needs{background:rgba(229,72,77,.13);color:var(--red)}
+.stage.done{background:rgba(48,164,108,.14);color:var(--green)}
+.stage.failed{background:rgba(229,72,77,.13);color:var(--red)}
+.worker{color:var(--sub);font-size:10.5px}
+.task .time{color:var(--sub);font-size:10.5px;margin-left:auto;white-space:nowrap}
+.task-title{font-size:13.5px;font-weight:600;margin-top:5px;overflow-wrap:anywhere}
+.task-meta{font-size:11px;color:var(--sub);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pipe{display:flex;gap:3px;margin-top:7px}
+.pipe i{height:3px;flex:1;border-radius:99px;background:var(--line)}
+.pipe i.on{background:var(--blue)}
+.pipe i.warn{background:var(--amber)}
+.pipe i.bad{background:var(--red)}
+.pipe i.ok{background:var(--green)}
+.task .err{color:var(--red);font-size:11px;margin-top:4px;overflow-wrap:anywhere}
+.empty{color:var(--sub);font-size:13px;padding:14px 4px;text-align:center}
+/* messages */
+.msgs{display:flex;flex-direction:column}
+.msg{padding:10px 2px;border-top:1px solid var(--line);min-width:0;cursor:pointer}
+.msg:first-child{border-top:0;padding-top:2px}
+.msg-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px}
+.route{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+.route .swatch{width:7px;height:7px;border-radius:2px}
+.msg .arrow{color:var(--sub);font-weight:400}
+.msg .when{color:var(--sub);font-size:11px;margin-left:auto;white-space:nowrap}
+.msg .unread-dot{width:6px;height:6px;border-radius:50%;background:var(--red);flex:none}
+.msg-subj{font-size:12.5px;font-weight:600;margin-top:3px;overflow-wrap:anywhere}
+.msg-prev{font-size:12px;color:var(--sub);margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.msg.open .msg-prev{-webkit-line-clamp:unset;display:block}
+footer{color:var(--sub);font-size:11.5px;text-align:center;margin-top:26px;line-height:1.7}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <div class="logo">M</div>
+      <div>
+        <h1>Agent Mailbox</h1>
+        <div class="tagline">共享信箱 · 协作看板 / shared mailbox dashboard</div>
+      </div>
+    </div>
+    <div class="head-right">
+      <span class="pill" id="p-agents">— agents</span>
+      <span class="pill" id="p-msgs">— messages</span>
+      <span class="pill" id="p-tasks">— tasks</span>
+      <span class="pill"><span class="dot" id="live"></span><span id="upd">加载中…</span></span>
+      <button class="refresh" id="refresh" type="button">刷新</button>
+    </div>
+  </header>
+
+  <div id="demo" hidden class="demo">示例数据（由 seed_demo.py 生成），请勿当作真实业务数据。</div>
+  <div id="alerts"></div>
+
+  <section class="panel" style="margin-bottom:14px">
+    <div class="panel-head">
+      <h2>现在谁在干什么 <span>right now</span></h2>
+      <span class="hint">蓝框 = 正在干活 · 第二行是它刚说的最后一句</span>
+    </div>
+    <div class="who" id="who"></div>
+  </section>
+
+  <section class="panel" style="margin-bottom:14px">
+    <div class="panel-head">
+      <h2>流程 <span>who handed what to whom</span></h2>
+      <span class="hint">一行一步，从上到下是时间；箭头从做这一步的人指向接手的人</span>
+    </div>
+    <div class="seq-bar" id="seqBar"></div>
+    <div class="seq-wrap"><svg id="seq" role="img" aria-label="流程时间线"></svg></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>消息往来 <span>message flow</span></h2>
+      <span class="hint">箭头粗细 = 消息量 · 悬停看最近时间</span>
+    </div>
+    <div class="flow-wrap"><svg id="flow" role="img" aria-label="agent 之间消息往来图"></svg></div>
+    <div class="pairs" id="pairs"></div>
+  </section>
+
+  <div class="cols">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>派活单 <span>tasks</span></h2>
+        <span class="hint">点击状态筛选</span>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div class="bar-stack" id="stack"></div>
+      <div class="filter-note"><span id="filterNote"></span><button id="clearFilter" type="button" hidden>清除筛选</button></div>
+      <div class="tasks" id="tasks"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>最近消息 <span>recent messages</span></h2>
+        <span class="hint">点击展开</span>
+      </div>
+      <div class="msgs" id="msgs"></div>
+    </section>
+  </div>
+
+  <footer>每 15 秒自动刷新 · 只读看板，不写数据 · 数据来自 GET /api/stats</footer>
+</main>
+<script>
+"use strict";
+const PALETTE = ["#0a84ff", "#bf5af2", "#30a46c", "#e0a43a", "#ff375f", "#5e5ce6"];
+const GRAY = "#8e8e93";
+const STUCK = 20 * 60;
+const STAGE = {
+  queued:   {cn: "排队",   en: "queued",    cls: "queued",  idx: 0},
+  working:  {cn: "进行中", en: "working",   cls: "working", idx: 1},
+  review:   {cn: "待验收", en: "review",    cls: "review",  idx: 2},
+  needs_you:{cn: "等你拍板", en: "needs you", cls: "needs", idx: 2},
+  done:     {cn: "完成",   en: "done",      cls: "done",    idx: 3},
+  failed:   {cn: "失败",   en: "failed",    cls: "failed",  idx: 1},
+};
+const GROUPS = {
+  queued: {cn: "排队", en: "queued", cls: "queued", stages: ["queued"]},
+  active: {cn: "进行中", en: "in progress", cls: "active", stages: ["working", "review", "needs_you"]},
+  done:   {cn: "完成", en: "done", cls: "done", stages: ["done"]},
+  failed: {cn: "失败", en: "failed", cls: "failed", stages: ["failed"]},
+};
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ago = (ts, now) => {
+  const d = Math.max(0, now - ts);
+  if (!ts) return "—";
+  if (d < 60) return "刚刚";
+  if (d < 3600) return Math.floor(d / 60) + " 分钟前";
+  if (d < 86400) return Math.floor(d / 3600) + " 小时前";
+  return Math.floor(d / 86400) + " 天前";
+};
+const dur = s => {
+  s = Math.max(0, s);
+  if (s < 60) return Math.floor(s) + " 秒";
+  if (s < 3600) return Math.floor(s / 60) + " 分钟";
+  if (s < 86400) return Math.floor(s / 3600) + " 小时 " + Math.floor(s % 3600 / 60) + " 分";
+  return Math.floor(s / 86400) + " 天";
+};
+let DATA = null;
+let FILTER = "all";
+
+function colorOf(name) {
+  if (!DATA) return PALETTE[0];
+  if (name === DATA.operator) return GRAY;
+  let i = DATA.nodes.indexOf(name);
+  if (i < 0) { const w = workerNames(DATA).indexOf(name); i = w < 0 ? 0 : DATA.nodes.length + w; }
+  return PALETTE[i % PALETTE.length];
+}
+function sw(name) {
+  return `<span class="swatch" style="background:${colorOf(name)}"></span>`;
+}
+
+/* ---------------- message flow ---------------- */
+function renderFlow(d) {
+  const nodes = d.nodes;
+  const n = nodes.length;
+  const now = d.now;
+  const pos = {};
+  let W = 380, H = 240, R = 31, cx = 190, cy = 118;
+  if (n <= 1) {
+    pos[nodes[0] || "—"] = {x: cx, y: cy};
+  } else if (n === 2) {
+    pos[nodes[0]] = {x: 96, y: 116};
+    pos[nodes[1]] = {x: 284, y: 116};
+  } else {
+    W = 400; H = 344; cx = 200; cy = 172; R = 30;
+    const rx = 146, ry = 112;
+    nodes.forEach((a, i) => {
+      const ang = -Math.PI / 2 + i * 2 * Math.PI / n;
+      pos[a] = {x: cx + rx * Math.cos(ang), y: cy + ry * Math.sin(ang)};
+    });
+  }
+  const stat = {};
+  nodes.forEach(a => stat[a] = {sent: 0, recv: 0, last: 0});
+  (d.messages.pairs || []).forEach(p => {
+    if (stat[p.src]) { stat[p.src].sent += p.count; stat[p.src].last = Math.max(stat[p.src].last, p.last_ts); }
+    if (stat[p.dst]) { stat[p.dst].recv += p.count; stat[p.dst].last = Math.max(stat[p.dst].last, p.last_ts); }
+  });
+
+  const usedColors = [...new Set(nodes.map(colorOf))];
+  let defs = "<defs>";
+  usedColors.forEach((col, i) => {
+    defs += `<marker id="arw${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.5,5 z" fill="${col}"/></marker>`;
+  });
+  defs += "</defs>";
+
+  let edges = "", labels = "";
+  (d.messages.pairs || []).forEach(p => {
+    const s = pos[p.src], t = pos[p.dst];
+    if (!s || !t) return;
+    const dx = t.x - s.x, dy = t.y - s.y, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const sx = s.x + ux * R, sy = s.y + uy * R;
+    const ex = t.x - ux * R, ey = t.y - uy * R;
+    const bend = 24 + Math.min(20, p.count * 2);
+    const qx = (sx + ex) / 2 - uy * bend, qy = (sy + ey) / 2 + ux * bend;
+    const w = (1.2 + Math.min(4.6, Math.log2(p.count + 1) * 1.35)).toFixed(2);
+    const ci = usedColors.indexOf(colorOf(p.src));
+    const midx = (sx + 2 * qx + ex) / 4, midy = (sy + 2 * qy + ey) / 4;
+    const tip = `${p.src} → ${p.dst} · ${p.count} 条 · 最近 ${ago(p.last_ts, now)}`;
+    edges += `<path class="edge" d="M${sx.toFixed(1)},${sy.toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}" stroke="${colorOf(p.src)}" stroke-opacity=".5" stroke-width="${w}" marker-end="url(#arw${ci})"><title>${esc(tip)}</title></path>`;
+    const lw = 13 + String(p.count).length * 6;
+    labels += `<g pointer-events="none"><rect x="${(midx - lw / 2).toFixed(1)}" y="${(midy - 8.5).toFixed(1)}" width="${lw}" height="17" rx="8.5" fill="var(--card)" stroke="var(--line)"/><text class="edge-label" x="${midx.toFixed(1)}" y="${(midy + 3.5).toFixed(1)}" text-anchor="middle">${p.count}</text></g>`;
+  });
+
+  let gnodes = "";
+  nodes.forEach(a => {
+    const p = pos[a], st = stat[a] || {sent: 0, recv: 0};
+    const label = a.length > 9 ? a.slice(0, 8) + "…" : a;
+    const dash = a === d.operator ? ' stroke-dasharray="4 3"' : "";
+    gnodes += `<g><title>${esc(a)} · 发出 ${st.sent} · 收到 ${st.recv}</title>
+      <circle cx="${p.x}" cy="${p.y}" r="${R}" fill="${colorOf(a)}" fill-opacity=".13" stroke="${colorOf(a)}" stroke-width="1.6"${dash}/>
+      <text class="node-name" x="${p.x}" y="${p.y + 4}">${esc(label)}</text>
+      ${n <= 4 ? `<text class="node-sub" x="${p.x}" y="${p.y + R + 14}">↑${st.sent} ↓${st.recv}</text>` : ""}</g>`;
+  });
+
+  const empty = (d.messages.pairs || []).length ? "" :
+    `<text x="${W / 2}" y="${H - 18}" text-anchor="middle" font-size="11" fill="var(--sub)">还没有消息，用 api/send 或 MCP send_message 发一条</text>`;
+  document.getElementById("flow").setAttribute("viewBox", `0 0 ${W} ${H}`);
+  document.getElementById("flow").innerHTML = defs + edges + labels + gnodes + empty;
+
+  // pair rows
+  const pairs = [...(d.messages.pairs || [])].sort((x, y) => y.count - x.count);
+  const max = Math.max(1, ...pairs.map(p => p.count));
+  document.getElementById("pairs").innerHTML = pairs.length ? pairs.map(p => `
+    <div class="pair">
+      <span class="who">${sw(p.src)}${esc(p.src)}<span class="arrow">→</span>${esc(p.dst)}</span>
+      <span class="bar"><i style="width:${Math.max(6, p.count / max * 100)}%;background:${colorOf(p.src)}"></i></span>
+      <span class="cnt">${p.count} 条</span>
+      <span class="when">${ago(p.last_ts, now)}</span>
+    </div>`).join("") : `<div class="empty">还没有消息</div>`;
+}
+
+/* ---------------- tickets ---------------- */
+function groupCount(d, key) {
+  const by = d.tickets.by_stage || {};
+  return GROUPS[key].stages.reduce((s, st) => s + (by[st] || 0), 0);
+}
+function renderTickets(d) {
+  const now = d.now;
+  const total = d.tickets.total || 0;
+  document.getElementById("tiles").innerHTML = Object.keys(GROUPS).map(k => {
+    const g = GROUPS[k];
+    return `<button class="tile ${g.cls}${FILTER === k ? " on" : ""}" data-f="${k}" type="button">
+      <div class="num">${groupCount(d, k)}</div><div class="lbl">${g.cn}</div><div class="en">${g.en}</div></button>`;
+  }).join("");
+
+  const cols = {queued: "var(--blue)", active: "var(--amber)", done: "var(--green)", failed: "var(--red)"};
+  document.getElementById("stack").innerHTML = total ? Object.keys(GROUPS).map(k => {
+    const c = groupCount(d, k);
+    return c ? `<i style="width:${c / total * 100}%;background:${cols[k]}" title="${GROUPS[k].cn} ${c}"></i>` : "";
+  }).join("") : "";
+
+  const items = (d.tickets.items || []).filter(t => {
+    if (FILTER === "all") return true;
+    return GROUPS[FILTER].stages.includes(t.stage);
+  });
+  document.getElementById("filterNote").textContent = FILTER === "all"
+    ? `共 ${total} 单，按最近更新排序`
+    : `${GROUPS[FILTER].cn}：${items.length} 单（共 ${total} 单）`;
+  document.getElementById("clearFilter").hidden = FILTER === "all";
+
+  document.getElementById("tasks").innerHTML = items.length ? items.slice(0, 60).map(t => {
+    const st = STAGE[t.stage] || {cn: t.stage, cls: "", idx: 0};
+    const idx = st.idx || 0;
+    let segs = "";
+    for (let i = 0; i < 4; i++) {
+      let cls = "";
+      if (t.stage === "failed") cls = i === 0 ? "bad" : (i === 1 ? "bad" : "");
+      else if (t.stage === "needs_you") cls = i <= 1 ? "warn" : "";
+      else cls = i <= idx ? (t.stage === "done" ? "ok" : "on") : "";
+      segs += `<i class="${cls}"></i>`;
+    }
+    const tail = (t.tail || []).length ? String(t.tail[t.tail.length - 1]).slice(0, 90) : "";
+    return `<div class="task">
+      <div class="task-head"><span class="stage ${st.cls}">${esc(st.cn)}</span>
+        <span class="worker">${esc(t.worker || "—")}</span>
+        <span class="time">${ago(t.updated, now)}</span></div>
+      <div class="task-title">${esc(t.title || t.id)}</div>
+      <div class="task-meta">${t.steps || 0} 步${tail ? " · " + esc(tail) : ""}</div>
+      <div class="pipe" title="排队 → 进行中 → 待验收 → 完成">${segs}</div>
+      ${t.error ? `<div class="err">${esc(t.error)}</div>` : ""}
+    </div>`;
+  }).join("") : `<div class="empty" style="grid-column:1/-1">这一栏没有单子</div>`;
+}
+
+/* ---------------- recent messages ---------------- */
+function renderMessages(d) {
+  const now = d.now;
+  const msgs = d.messages.recent || [];
+  document.getElementById("msgs").innerHTML = msgs.length ? msgs.slice(0, 12).map(m => `
+    <div class="msg" onclick="this.classList.toggle('open')">
+      <div class="msg-top">
+        ${m.read ? "" : '<span class="unread-dot" title="未读"></span>'}
+        <span class="route">${sw(m.from)}${esc(m.from)}<span class="arrow">→</span>${esc(m.to)}</span>
+        <span class="when">${ago(m.ts, now)}</span>
+      </div>
+      ${m.subject ? `<div class="msg-subj">${esc(m.subject)}</div>` : ""}
+      <div class="msg-prev">${esc(m.preview || "")}</div>
+    </div>`).join("") : `<div class="empty">还没有消息</div>`;
+}
+
+/* ---------------- alerts ---------------- */
+function renderAlerts(d) {
+  const now = d.now, out = [];
+  Object.entries(d.messages.unread || {}).forEach(([a, n]) => {
+    const old = (d.messages.recent || []).filter(m => m.to === a && !m.read).map(m => now - m.ts);
+    if (old.length && Math.max(...old) > STUCK) out.push(`${a} 有 ${n} 条未读，最久已经 ${dur(Math.max(...old))} 没看`);
+  });
+  (d.tickets.items || []).forEach(t => {
+    if (t.stage === "working" && now - t.updated > 3600) out.push(`「${t.title || t.id}」已经 ${dur(now - t.updated)} 没有新进展`);
+  });
+  document.getElementById("alerts").innerHTML = out.slice(0, 4).map(a => `<div class="alert">${esc(a)}</div>`).join("");
+}
+
+/* ---------------- who is doing what + flow log ---------------- */
+let EVENTS = [], EV_LAST = 0, EV_META = null, EV_REF = "";
+const VERB = {ask:"问", note:"告知", receipt:"回执", room:"群里说", dispatch:"派活", claim:"领单", progress:"进度",
+  working:"开工", review:"交回待验收", failed:"失败", accept:"收下", again:"再审一轮", reject:"打回", done:"完成", needs_you:"等人拍板", queued:"排队"};
+const EV_COL = {failed:"var(--red)", reject:"var(--amber)", accept:"var(--green)", review:"var(--purple)", dispatch:"var(--blue)", claim:"var(--blue)", ask:"var(--ink)"};
+
+function renderWho(d) {
+  const lastBy = {};
+  EVENTS.forEach(e => { lastBy[e.actor] = e; });
+  const names = [d.operator, ...d.agents, ...workerNames(d)];
+  document.getElementById("who").innerHTML = names.map(n => {
+    const job = (d.now_doing || {})[n], ev = lastBy[n];
+    const unread = ((d.messages || {}).unread || {})[n] || 0;
+    if (job) {
+      return `<div class="w busy"><div class="nm">${sw(n)}${esc(n)}<span class="st">干活中 · ${dur(d.now - job.since)}</span></div>
+        <div class="t" title="${esc(job.ticket)}">${esc(job.title || job.ticket)}</div><div class="l">${esc(job.last || "（还没有输出）")}</div></div>`;
+    }
+    const what = ev ? `${VERB[ev.type] || ev.type}${ev.target ? " → " + ev.target : ""}` : "还没有动静";
+    const when = ev ? dur(d.now - ev.ts) + "前" : "";
+    return `<div class="w"><div class="nm">${sw(n)}${esc(n)}<span class="st">${unread ? unread + " 条未读" : "空闲"}</span></div>
+      <div class="t">${esc(what)}</div><div class="l">${esc(when)}${ev && ev.text ? " · " + esc(ev.text) : ""}</div></div>`;
+  }).join("");
+}
+
+function renderSeq(d) {
+  const svg = document.getElementById("seq");
+  const names = [d.operator, ...d.agents, ...workerNames(d)];
+  const rooms = Object.keys(d.rooms || {}).map(r => "#" + r);
+  let evs = EVENTS.filter(e => !EV_REF || e.ref === EV_REF).slice(-80);
+  const usedRooms = rooms.filter(r => evs.some(e => e.target === r));
+  const lanes = [...names, ...usedRooms];
+  const refs = [...new Set(EVENTS.filter(e => e.ref && !/^\d+$/.test(e.ref) && !e.ref.startsWith("job-")).map(e => e.ref))].slice(-8).reverse();
+  document.getElementById("seqBar").innerHTML = `只看一件事：<button data-ref="" class="${EV_REF ? "" : "on"}">全部</button>` +
+    refs.map(r => `<button data-ref="${esc(r)}" class="${EV_REF === r ? "on" : ""}">${esc(r)}</button>`).join("");
+  const L = 64, laneW = Math.max(120, Math.min(190, (svg.parentElement.clientWidth - L - 20) / Math.max(1, lanes.length)));
+  const W = L + laneW * lanes.length + 10, top = 34, rowH = 34, H = top + rowH * Math.max(1, evs.length) + 16;
+  const x = n => L + laneW * (lanes.indexOf(n) + .5);
+  let o = `<defs><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>`;
+  lanes.forEach(n => {
+    o += `<line x1="${x(n)}" y1="${top - 6}" x2="${x(n)}" y2="${H - 8}" stroke="var(--line)" stroke-width="1"/>
+      <text x="${x(n)}" y="18" text-anchor="middle" font-size="12" font-weight="650" fill="${n.startsWith("#") ? "var(--sub)" : colorOf(n)}">${esc(n)}</text>`;
+  });
+  if (!evs.length) o += `<text x="${W / 2}" y="${top + 18}" text-anchor="middle" font-size="12.5" fill="var(--sub)">还没有记录。派一单活或发一条消息，这里就会出现第一步。</text>`;
+  evs.forEach((e, i) => {
+    const y = top + rowH * i + 16, col = EV_COL[e.type] || "var(--sub)";
+    const a = lanes.includes(e.actor) ? x(e.actor) : null, b = lanes.includes(e.target) ? x(e.target) : null;
+    const tm = new Date(e.ts * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+    o += `<text x="6" y="${y + 4}" font-size="10.5" fill="var(--sub)" font-family="ui-monospace,Menlo,monospace">${tm}</text>`;
+    if (a === null) return;
+    const label = (VERB[e.type] || e.type) + (e.text ? "：" + e.text : "");
+    const tip = `<title>${esc(tm + " " + e.actor + " " + (VERB[e.type] || e.type) + (e.target ? " → " + e.target : "") + (e.ref ? " [" + e.ref + "]" : "") + "\n" + (e.text || ""))}</title>`;
+    if (b !== null && b !== a) {
+      const dir = b > a ? 1 : -1, mid = (a + b) / 2, room = Math.abs(b - a) - 16;
+      o += `<g>${tip}<line x1="${a}" y1="${y}" x2="${b - dir * 3}" y2="${y}" stroke="${col}" stroke-width="1.6" marker-end="url(#sa)"/>
+        <circle cx="${a}" cy="${y}" r="3.2" fill="${col}"/>
+        <text x="${mid}" y="${y - 5}" text-anchor="middle" font-size="11" fill="${col}">${esc(clip(label, Math.floor(room / 7)))}</text></g>`;
+    } else {
+      const right = lanes.indexOf(e.actor) < lanes.length - 1;
+      o += `<g>${tip}<circle cx="${a}" cy="${y}" r="3.2" fill="${col}"/>
+        <text x="${a + (right ? 8 : -8)}" y="${y + 4}" text-anchor="${right ? "start" : "end"}" font-size="11" fill="${col}">${esc(clip(label, Math.floor((laneW * 1.4) / 7)))}</text></g>`;
+    }
+  });
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const wrap = svg.parentElement, stick = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 40;
+  svg.innerHTML = o;
+  if (stick) wrap.scrollTop = wrap.scrollHeight;
+}
+function workerNames(d) { const w = d.workers || []; return Array.isArray(w) ? w : Object.keys(w); }
+function clip(t, n) { n = Math.max(4, n); t = String(t); return t.length > n ? t.slice(0, n - 1) + "…" : t; }
+
+async function loadEvents() {
+  try {
+    const r = await fetch(EV_LAST ? "api/events?since=" + EV_LAST : "api/events?limit=300", {cache: "no-store"});
+    const d = await r.json();
+    if (!d.ok) return;
+    if (d.events.length) { EVENTS = EVENTS.concat(d.events).slice(-600); EV_LAST = EVENTS[EVENTS.length - 1].id; }
+    if (d.events.length || !EV_META) { EV_META = d; if (DATA) { renderSeq(DATA); renderWho(DATA); } }
+  } catch (e) {}
+}
+document.getElementById("seqBar").addEventListener("click", e => {
+  const b = e.target.closest("[data-ref]");
+  if (!b) return;
+  EV_REF = b.dataset.ref;
+  if (DATA) renderSeq(DATA);
+});
+
+/* ---------------- load ---------------- */
+async function load() {
+  const live = document.getElementById("live");
+  try {
+    const r = await fetch("api/stats", {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "bad response");
+    DATA = d;
+    document.getElementById("p-agents").innerHTML = `<b>${d.agents.length}</b> agents`;
+    document.getElementById("p-msgs").innerHTML = `<b>${d.messages.total}</b> messages`;
+    document.getElementById("p-tasks").innerHTML = `<b>${d.tickets.total}</b> tasks`;
+    document.getElementById("demo").hidden = !d.demo;
+    renderWho(d);
+    renderSeq(d);
+    renderFlow(d);
+    renderTickets(d);
+    renderMessages(d);
+    renderAlerts(d);
+    live.className = "dot";
+    document.getElementById("upd").textContent = "更新于 " + new Date(d.now * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+  } catch (e) {
+    live.className = "dot err";
+    document.getElementById("upd").textContent = "连不上服务器";
+    if (!DATA) {
+      document.getElementById("alerts").innerHTML = `<div class="alert">无法读取 api/stats：${esc(e.message)}。确认服务已启动、URL 里的 secret 正确。</div>`;
+    }
+  }
+}
+
+document.getElementById("tiles").addEventListener("click", e => {
+  const b = e.target.closest("[data-f]");
+  if (!b) return;
+  const f = b.dataset.f;
+  FILTER = FILTER === f ? "all" : f;
+  if (DATA) renderTickets(DATA);
+});
+document.getElementById("clearFilter").addEventListener("click", () => {
+  FILTER = "all";
+  if (DATA) renderTickets(DATA);
+});
+document.getElementById("refresh").addEventListener("click", load);
+load().then(loadEvents);
+setInterval(load, 15000);
+setInterval(loadEvents, 3000);
+</script>
+</body>
+</html>

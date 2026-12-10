@@ -1,0 +1,16 @@
+[Unit]
+Description=agent-mailbox (shared mailbox + task board for AI agents)
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/agent-mailbox
+EnvironmentFile=/etc/agent-mailbox.env
+ExecStart=/opt/agent-mailbox/.venv/bin/python /opt/agent-mailbox/server.py
+Restart=always
+RestartSec=3
+# Uncomment after creating a dedicated user:
+# User=mailbox
+# Group=mailbox
+
+[Install]
+WantedBy=multi-user.target

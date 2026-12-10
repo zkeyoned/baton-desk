@@ -1,0 +1,9 @@
+{
+  "name": "xiezuotai-desktop",
+  "productName": "协作台",
+  "version": "0.1.0",
+  "description": "Desktop window for the agent-mailbox canvas",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^42.0.0" }
+}

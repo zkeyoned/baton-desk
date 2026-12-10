@@ -1,0 +1,31 @@
+{
+  "_readme": "One entry per worker. cmd gets the task on stdin, as ./TASK.md, and via the placeholders {task} / {task_file}. Edits are picked up on the next job, no restart.",
+  "worker_a": {
+    "cmd": [
+      "python3",
+      "examples/echo_worker.py"
+    ],
+    "timeout": 60
+  },
+  "worker_b": {
+    "cmd": [
+      "kimi",
+      "-m",
+      "kimi-code/k3",
+      "-p",
+      "{task}"
+    ],
+    "timeout": 1800
+  },
+  "workbuddy": {
+    "cmd": [
+      "codebuddy",
+      "-p",
+      "{task}",
+      "-y",
+      "--output-format",
+      "text"
+    ],
+    "timeout": 1800
+  }
+}

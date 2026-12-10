@@ -1,0 +1,7 @@
+.env
+data/
+*.sqlite3
+__pycache__/
+.venv/
+screenshots/
+.git/
