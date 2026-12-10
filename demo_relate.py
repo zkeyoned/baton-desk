@@ -165,7 +165,7 @@ try:
     say("5. The same graph, asked in Cypher (read-only; a write would be rolled back)")
     cypher("Who touched retry.py, and why was it sent back?", """
 MATCH (f:File {name: 'retry.py'})<-[:TOUCHED]-(t:Task)-[:ASSIGNED_TO]->(a:Agent)
-OPTIONAL MATCH (l:Lesson)-[:ABOUT]->(t)
+OPTIONAL MATCH (l:Lesson)-[:ABOUT]->(t) WHERE l.kind <> 'note'
 RETURN a.name AS worker, t.title AS task, t.outcome AS outcome, l.text AS why
 ORDER BY t.ts""")
     cypher("Which task left knowing what — the hand-over is in the graph too", """
@@ -186,7 +186,7 @@ RETURN a.name AS one, b.name AS other, collect(DISTINCT f.name) AS files""")
 
     if SERVE:
         api("/api/stop", {"me": "lead", "ticket": (api(f"/api/job?id={j_slow}").get("ticket") or {}).get("id")})
-        print(f"\n{B}The desk is up.{X} Open the canvas and click “关系 / Relations” (top right):\n  {URL}/canvas\n"
+        print(f"\n{B}The desk is up.{X} Open the canvas and click “Relations” (top right):\n  {URL}/canvas\n"
               f"Settings (the gear) switches the interface to English. Ctrl-C here stops everything.")
         while True:
             time.sleep(3600)
