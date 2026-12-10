@@ -27,6 +27,13 @@ Commands:
                                             claim files before editing them (exit 1 if someone else holds them)
   mailbox release [path...]                 give my claims back (all of them if no path)
   mailbox leases                            who holds which files right now
+  mailbox recall <text|-|@file> [--worker W] [--goal N] [--cwd DIR]
+                                            what the desk's context graph (Relate) connects to a piece of work:
+                                            earlier tasks on the same files/topic, why they were sent back, who fits
+  mailbox graph <cypher> [--json]           run a Cypher statement on the graph, read-only
+  mailbox graph                             what is in the graph (labels, relationship types, where the store is)
+  mailbox remember <text> [--task T] [--file PATH ...]
+                                            leave a fact for whoever touches that task or those files next
   mailbox task <id> <stage> <title> [note]  put my own work on the board
   mailbox accept <ticket> [ticket...]       mark reviewed work as done
   mailbox reject <ticket> <reason>          send it back; the owner is notified with the reason
@@ -119,6 +126,10 @@ def main():
     p = sub.add_parser("log"); p.add_argument("-f", "--follow", action="store_true"); p.add_argument("-n", type=int, default=30)
     p = sub.add_parser("flow"); p.add_argument("ticket")
     p = sub.add_parser("task"); p.add_argument("id"); p.add_argument("stage"); p.add_argument("title"); p.add_argument("note", nargs="?", default="")
+    p = sub.add_parser("recall"); p.add_argument("text"); p.add_argument("--worker", default=""); p.add_argument("--goal", type=int, default=0)
+    p.add_argument("--cwd", default=""); p.add_argument("--json", action="store_true")
+    p = sub.add_parser("graph"); p.add_argument("cypher", nargs="?", default=""); p.add_argument("--json", action="store_true")
+    p = sub.add_parser("remember"); p.add_argument("text"); p.add_argument("--task", default=""); p.add_argument("--file", action="append", default=[])
     p = sub.add_parser("accept"); p.add_argument("tickets", nargs="+")
     p = sub.add_parser("reject"); p.add_argument("ticket"); p.add_argument("reason")
     p = sub.add_parser("redo"); p.add_argument("ticket"); p.add_argument("note"); p.add_argument("--worker", default="")
@@ -177,6 +188,47 @@ def main():
     elif a.cmd == "dispatch":
         r = call(url, "/api/dispatch", {"sender": me, "worker": a.worker, "task": text_arg(a.task), "title": a.title, "cwd": a.cwd, "goal": getattr(a, "goal", 0), "scene": a.scene})
         print(f"queued job {r['job']} for {a.worker}; the result will be mailed to {me}") if r.get("ok") else fail(r)
+        if r.get("context"):
+            print(f"  the brief went out with {r['context']} connected fact(s) from the context graph (mailbox graph \"MATCH (:Task {{id:'job-{r['job']}'}})-[g:GIVEN]->(x) RETURN x.id, g.why\")")
+        if r.get("suggest"):
+            print(f"  note: {r['suggest']['why']}")
+
+    elif a.cmd == "recall":
+        r = call(url, "/api/context", params={"text": text_arg(a.text), "worker": a.worker, "goal": a.goal or "", "cwd": a.cwd})
+        if not r.get("ok"):
+            fail(r)
+        if a.json:
+            print(json.dumps(r, ensure_ascii=False, indent=1)); return
+        print(r["block"].strip() or "nothing on the desk connects to this yet")
+        for t in r.get("track", []):
+            print(f"  {t['worker']:<10} {t['accepted']} accepted · {t['bounced']} sent back or failed · of {t['tasks']} connected task(s)")
+        if r.get("suggest"):
+            print("suggestion: " + r["suggest"]["why"])
+
+    elif a.cmd == "graph":
+        if not a.cypher:
+            r = call(url, "/api/context")
+            if not r.get("ok"):
+                fail(r)
+            print("nodes:         " + "  ".join(f"{k} {v}" for k, v in sorted(r["nodes"].items())))
+            print("relationships: " + "  ".join(f"{k} {v}" for k, v in sorted(r["relationships"].items())))
+            print(f"store:         {r['store']}  (Relate {r['relate']}, single file)")
+            print(f"for outside agents: relate serve --mcp stdio --database {r['snapshot']} --read-only")
+            return
+        r = call(url, "/api/graph", {"cypher": text_arg(a.cypher)})
+        if not r.get("ok"):
+            fail(r)
+        if a.json:
+            print(json.dumps(r["rows"], ensure_ascii=False, indent=1)); return
+        cols = r["columns"]
+        print(" | ".join(cols))
+        for row in r["rows"]:
+            print(" | ".join(json.dumps(row.get(c), ensure_ascii=False) if not isinstance(row.get(c), str) else row[c] for c in cols))
+        print(f"{len(r['rows'])} row(s)" + (" (capped)" if r.get("truncated") else ""))
+
+    elif a.cmd == "remember":
+        r = call(url, "/api/remember", {"me": me, "text": text_arg(a.text), "task": a.task or os.environ.get("MAILBOX_TICKET", ""), "files": a.file})
+        print(f"remembered as note {r['id']}") if r.get("ok") else fail(r)
 
     elif a.cmd == "note":
         r = call(url, "/api/note", {"job": a.job, "note": a.text})

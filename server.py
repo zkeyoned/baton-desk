@@ -23,6 +23,8 @@ from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+import context as ctxmod
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -36,6 +38,10 @@ SECRET = os.environ["MAILBOX_SECRET"]
 HOST = os.environ.get("MAILBOX_HOST", "127.0.0.1")
 PORT = int(os.environ.get("MAILBOX_PORT", "8805"))
 DB = os.environ.get("MAILBOX_DB", os.path.join(BASE_DIR, "data", "mailbox.sqlite3"))
+
+# The desk's connected context: a Relate graph mirrored from this database (context.py). MAILBOX_CONTEXT=0 turns it off.
+CTX = (ctxmod.Graph(DB, os.environ.get("MAILBOX_CONTEXT_STORE") or None)
+       if ctxmod.available() and os.environ.get("MAILBOX_CONTEXT", "1") != "0" else None)
 
 AGENTS = _env_list("MAILBOX_AGENTS", ("agent_a", "agent_b"))
 WORKERS = _env_list("MAILBOX_WORKERS", ("worker_a", "worker_b"))
@@ -186,6 +192,8 @@ def db():
         conn.execute("alter table job add column scene text")
         conn.execute("alter table job add column round integer")
         conn.execute("alter table job add column brief text")
+    if "ctx" not in jcols:
+        conn.execute("alter table job add column ctx text")        # what the context graph handed over with this job
     try:
         yield conn
         conn.commit()
@@ -390,6 +398,19 @@ def _create_job(worker, task, title="", cwd="", sender=DEFAULT_AGENT, redo_of=""
     brief = task
     if scene:
         task = _compose(scene, task, rnd, previous, note, carry)      # brief ≤20000 + previous ≤6000 + note ≤6000: nothing cut from the end
+    # Before the work goes out, ask the graph what the desk already knows that connects to it: who touched these
+    # files, what was sent back and why, who is on them right now. A redo or a next round already carries its history.
+    ctx = None
+    if CTX and not redo_of and rnd == 1:
+        try:
+            block, info, given = CTX.brief_for(brief, (cwd or "").strip(), worker, parent)
+            if block:
+                task += block
+                ctx = {"given": given, "block": block, "suggest": info.get("suggest")}
+            elif info.get("suggest"):
+                ctx = {"given": [], "block": "", "suggest": info["suggest"]}
+        except Exception as e:           # the graph is a help, never a gate: the job goes out without it
+            print(f"context graph skipped for this job: {type(e).__name__}: {e}", flush=True)
     with db() as c:
         n = c.execute("select count(*) from job where status in ('new','taken') and ts > ?",
                       (time.time() - 3600,)).fetchone()[0]
@@ -399,10 +420,11 @@ def _create_job(worker, task, title="", cwd="", sender=DEFAULT_AGENT, redo_of=""
             raise ValueError(f"no goal {parent} — open one first (open_goal), or leave goal empty")
         if parent and c.execute("select stopped from goal where id=?", (parent,)).fetchone()["stopped"]:
             raise ValueError(f"goal {parent} was stopped by the person who asked for it — nothing more goes out under it")
-        cur = c.execute("insert into job(ts,sender,worker,title,task,cwd,status,parent,scene,round,brief,files) values(?,?,?,?,?,?,'new',?,?,?,?,?)",
+        cur = c.execute("insert into job(ts,sender,worker,title,task,cwd,status,parent,scene,round,brief,files,ctx) values(?,?,?,?,?,?,'new',?,?,?,?,?,?)",
                         (time.time(), sender, worker, title, task, (cwd or "").strip()[:500], parent,
                          scene or None, rnd if scene else None, brief if scene else None,
-                         json.dumps(files, ensure_ascii=False) if files else None))
+                         json.dumps(files, ensure_ascii=False) if files else None,
+                         json.dumps(ctx, ensure_ascii=False) if ctx else None))
         root = None
         if redo_of:
             r = c.execute("select root from event where ref=? order by id limit 1", (redo_of,)).fetchone()
@@ -608,9 +630,78 @@ def dispatch_task(worker: str, task: str, title: str = "", cwd: str = "", sender
         jid = _create_job(worker, task, title, cwd, sender, parent=goal or None, scene=scene)
     except Exception as e:
         return f"not dispatched: {e}"
+    cx = _job_ctx(jid)
     return (f"queued as job {jid} for {worker}. The local worker usually picks it up within a minute; "
             f"the result will be mailed to {sender.strip().lower()}. A report is a claim, not proof — check the "
-            "result before telling the human it is done.")
+            "result before telling the human it is done."
+            + (f" The brief went out with {cx['context']} connected fact(s) from the context graph." if cx["context"] else "")
+            + (f" Note: {cx['suggest']['why']}." if cx.get("suggest") else ""))
+
+
+def _job_ctx(jid):
+    """What the context graph added to a job when it was dispatched: how many facts, and who it would have picked."""
+    with db() as c:
+        r = c.execute("select ctx from job where id=?", (jid,)).fetchone()
+    try:
+        d = json.loads((r and r["ctx"]) or "{}")
+    except Exception:
+        d = {}
+    return {"context": len(d.get("given") or []), "suggest": d.get("suggest")}
+
+
+@mcp.tool()
+def recall_context(text: str, worker: str = "", goal: int = 0, cwd: str = "") -> str:
+    """Ask the desk's context graph (Relate) what connects to a piece of work BEFORE you dispatch or start it:
+    earlier tasks on the same files or topic and how they ended, why attempts were sent back, who is on those
+    files right now, and which worker's record fits. `text` is the brief or a few words and file names."""
+    if not CTX:
+        return "the context graph is off (pip install relate-db, MAILBOX_CONTEXT=1)"
+    try:
+        block, info, _ = CTX.brief_for(text, cwd, worker, goal or None)
+    except Exception as e:
+        return f"context graph error: {e}"
+    track = "; ".join(f"{t['worker']}: {t['accepted']} accepted, {t['bounced']} sent back or failed of {t['tasks']}" for t in info["track"])
+    return ((block.replace(ctxmod.MARK, "").strip() or "nothing on the desk connects to this yet")
+            + (f"\n\nTrack record on connected work — {track}." if track else "")
+            + (f"\nSuggestion: {info['suggest']['why']}." if info.get("suggest") else ""))
+
+
+@mcp.tool()
+def query_graph(cypher: str) -> str:
+    """Run a Cypher statement on the desk's Relate graph, read-only (anything it writes is rolled back).
+    Labels: Goal, Task, Agent, File, Term, Lesson. Relationships: (Agent)-[:ASKED_FOR]->(Goal)-[:SPLIT_INTO]->(Task),
+    (Goal)-[:LED_BY]->(Agent), (Agent)-[:DISPATCHED]->(Task)-[:ASSIGNED_TO]->(Agent), (Task)-[:RETRY_OF]->(Task),
+    (Task)-[:TOUCHED|PRODUCED]->(File), (Task)-[:MENTIONS]->(Term), (Lesson)-[:ABOUT]->(Task|File),
+    (Task)-[:GIVEN]->(Task|Lesson), (Agent)-[:HOLDS]->(File). Task.outcome: accepted / rejected / failed / stopped /
+    waiting for review / in progress. Returns JSON rows (capped at 200)."""
+    if not CTX:
+        return "the context graph is off"
+    try:
+        CTX.sync()
+        return json.dumps(CTX.query(cypher), ensure_ascii=False)
+    except Exception as e:
+        return f"query failed: {e}"
+
+
+@mcp.tool()
+def remember(text: str, task: str = "", files: list[str] | None = None, sender: str = DEFAULT_AGENT) -> str:
+    """Leave a fact on the desk for whoever works on this next, tied to a task (job-N or its ticket) and/or files.
+    It is handed to later tasks that connect to the same files or topic."""
+    try:
+        nid = ctxmod.add_note(DB, (sender or DEFAULT_AGENT).strip().lower(), text, _job_key(task), files or [])
+    except Exception as e:
+        return f"not remembered: {e}"
+    return f"remembered as note {nid}"
+
+
+def _job_key(task):
+    """A task is `job-N` in the graph; people and workers usually know it by its ticket."""
+    task = (task or "").strip()
+    if not task or task.startswith("job-"):
+        return task
+    with db() as c:
+        j = c.execute("select id from job where ticket=?", (task,)).fetchone()
+    return f"job-{j['id']}" if j else task
 
 
 @mcp.tool()
@@ -843,7 +934,7 @@ async def api_redo(req: Request):
         if t["stage"] not in ("review", "failed", "needs_you") or t["operator_action"]:
             raise ValueError(f"ticket {tid} is not waiting for a decision (stage: {t['stage']})")
         fix = f"\n\n--- A previous attempt at this task was reviewed and sent back. Fix exactly this: ---\n{note}"
-        task = ((j["brief"] if j["scene"] else j["task"]) or "") + fix
+        task = ((j["brief"] if j["scene"] else (j["task"] or "").split(ctxmod.MARK)[0]) or "") + fix
         base = re.sub(r"（第 \d+ [版轮]）$", "", j["title"] or "")
         with db() as c:
             n = c.execute("select count(*) from event where type in ('dispatch','redo') and root=(select root from event where ref=? limit 1)",
@@ -1005,7 +1096,15 @@ async def api_events(req: Request):
                 text = said[-1]
             if text or made:
                 results[t["id"]] = {"text": text[:1600], "more": len(text) > 1600, "files": made, "log": "output.txt" in names}
+        known = {}        # what the context graph handed over with each attempt: how many facts, and who it would have picked
+        for j in c.execute("select id, ticket, ctx from job where ctx is not null"):
+            try:
+                cx = json.loads(j["ctx"])
+            except Exception:
+                continue
+            known[j["ticket"] or f"job-{j['id']}"] = {"n": len(cx.get("given") or []), "suggest": cx.get("suggest"), "job": f"job-{j['id']}"}
     return JSONResponse({"ok": True, "events": rows, "goals": goals, "labels": labels, "attached": attached, "results": results, "parents": parents, "scenes": scenes, "rooms": ROOMS,
+                         "known": known, "context": bool(CTX),
                          "agents": AGENTS, "workers": WORKERS, "operator": OPERATOR, "ui": _ui_stamp()})
 
 
@@ -1016,7 +1115,7 @@ async def api_dispatch(req: Request):
         d = await req.json()
         jid = _create_job(d["worker"], d["task"], d.get("title", ""), d.get("cwd", ""), d.get("sender", DEFAULT_AGENT),
                           parent=d.get("goal") or d.get("parent") or None, scene=d.get("scene") or "", files=d.get("files"))
-        return JSONResponse({"ok": True, "job": jid})
+        return JSONResponse({"ok": True, "job": jid, **_job_ctx(jid)})
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 
@@ -1479,6 +1578,57 @@ async def api_ticket_action(req: Request):
                         + f"\n\nOperator note: {note}\n\nCall update_task when it is fixed.")
             sent.append(_send(by, who, subj, body, "note" if action == "confirm" else "ask"))
         return JSONResponse({"ok": True, "n": len(ids), "messages": sent})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+
+
+@mcp.custom_route(f"/{SECRET}/api/context", methods=["GET"])
+async def api_context(req: Request):
+    """?text=&worker=&goal=&cwd= → what the graph connects to a brief (the block a worker would get, and the data
+    behind it). ?task=<job-N or ticket> → what that task was sent out knowing. No arguments → what is in the graph."""
+    if not CTX:
+        return JSONResponse({"ok": False, "error": "the context graph is off (pip install relate-db)"}, status_code=400)
+    p = req.query_params
+    try:
+        if p.get("task"):
+            return JSONResponse({"ok": True, "given": CTX.given(p["task"])})
+        if p.get("text"):
+            block, info, given = CTX.brief_for(p["text"], p.get("cwd", ""), p.get("worker", ""), p.get("goal") or None)
+            return JSONResponse({"ok": True, "block": block, "given": given, **info})
+        return JSONResponse({"ok": True, **CTX.stats()})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=400)
+
+
+@mcp.custom_route(f"/{SECRET}/api/graph", methods=["GET", "POST"])
+async def api_graph(req: Request):
+    """GET ?goal=N | ?task=<job-N or ticket> | nothing → nodes and links for the picture on the canvas.
+    POST {cypher, params?} → rows. Read-only: the statement runs in a transaction that is rolled back."""
+    if not CTX:
+        return JSONResponse({"ok": False, "error": "the context graph is off (pip install relate-db)"}, status_code=400)
+    try:
+        if req.method == "POST":
+            d = await req.json()
+            CTX.sync()
+            return JSONResponse({"ok": True, **CTX.query(d["cypher"], d.get("params") or {})})
+        p = req.query_params
+        return JSONResponse({"ok": True, **CTX.view(goal=p.get("goal") or None, task=p.get("task") or None)})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=400)
+
+
+@mcp.custom_route(f"/{SECRET}/api/remember", methods=["POST"])
+async def api_remember(req: Request):
+    """{me, text, task?, files?} → a note on the desk, handed to later work that connects to the same task or files."""
+    try:
+        d = await req.json()
+        me = (d.get("me") or DEFAULT_AGENT).strip().lower()
+        if me not in SENDERS:
+            raise ValueError(f"me must be one of {sorted(SENDERS)}")
+        if not (d.get("text") or "").strip():
+            raise ValueError("say what to remember")
+        files = [f for f in (ctxmod.paths_in(" ".join(d.get("files") or []) + " ") or [])]
+        return JSONResponse({"ok": True, "id": ctxmod.add_note(DB, me, d["text"].strip(), _job_key(d.get("task")), files)})
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
 

@@ -19,6 +19,7 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ctxmod_mark = "What the desk already knows"
 PY = sys.executable
 passed, failed = 0, []
 
@@ -560,6 +561,73 @@ try:
     pa = api("/api/agent?name=agent_b")
     check("an agent's page counts what they handed out", pa.get("ok") and pa["gave"]["dispatched"] >= 3 and pa["role"] == "agent", json.dumps(pa.get("gave")))
     check("a name that is not on the board has no page", not api("/api/agent?name=nobody").get("ok"))
+
+    print("13. connected context: the desk's Relate graph briefs the next worker, answers Cypher, and never gates a job")
+    ctx_on = api("/api/events").get("context")
+    if not ctx_on:
+        print("  (skipped: relate-db is not installed in this interpreter)")
+    else:
+        def job_id(out):
+            return int(re.search(r"queued job (\d+)", out).group(1))
+
+        def stage_of(jid):
+            t = api(f"/api/job?id={jid}").get("ticket") or {}
+            return t.get("stage"), t.get("id")
+
+        code, out = mb("agent_a", "dispatch", "worker_b", "Tighten the retry loop in billing/retry.py so a timeout backs off.", "--title", "Tighten retry loop")
+        j1 = job_id(out)
+        check("the first task on a file goes out with nothing attached: the graph has nothing to say yet",
+              code == 0 and "connected fact" not in out and ctxmod_mark not in api(f"/api/job?id={j1}")["job"]["task"], out)
+        t1 = wait_for(lambda: stage_of(j1)[0] == "review" and stage_of(j1)[1], 30)
+        code, out = mb("agent_a", "reject", t1, "Kept the old backoff constant, and billing/test_retry.py still fails on the 429 case.")
+        check("the reviewer sends it back with a reason", code == 0, out)
+
+        code, out = mb("agent_b", "dispatch", "worker_a", "Add jitter to the backoff in billing/retry.py.", "--title", "Add jitter")
+        j2 = job_id(out)
+        task2 = api(f"/api/job?id={j2}")["job"]["task"]
+        check("a later task on the same file is told who tried before and why it was sent back",
+              ctxmod_mark in task2 and "worker_b" in task2 and "old backoff constant" in task2 and "connected fact" in out, task2[-600:] + out)
+        check("the fact arrived over the file both tasks touch, not over similar wording", "`retry.py`" in task2.split(ctxmod_mark)[1], task2[-400:])
+        ev = api("/api/events")
+        known = [v for v in ev.get("known", {}).values() if v.get("job") == f"job-{j2}"]
+        check("the canvas is told how many facts the attempt was given", known and known[0]["n"] >= 1, str(ev.get("known")))
+        wait_for(lambda: stage_of(j2)[0] in ("review", "failed"), 30)
+
+        g = api("/api/graph", {"cypher": "MATCH (f:File {name: 'retry.py'})<-[:TOUCHED]-(t:Task)<-[:ABOUT]-(l:Lesson) "
+                                         "MATCH (t)-[:ASSIGNED_TO]->(a:Agent) RETURN t.id AS task, a.name AS worker, l.text AS why"})
+        check("one Cypher statement answers: who touched this file and why did it fail",
+              g.get("ok") and len(g["rows"]) == 1 and g["rows"][0]["worker"] == "worker_b" and "backoff" in g["rows"][0]["why"], str(g))
+        g = api("/api/graph", {"cypher": f"MATCH (t:Task {{id: 'job-{j2}'}})-[e:GIVEN]->(x:Task) RETURN x.id AS id, e.why AS why"})
+        check("the hand-over itself is in the graph: the task is linked to the facts it was given",
+              g.get("ok") and [r["id"] for r in g["rows"]] == [f"job-{j1}"] and "retry.py" in g["rows"][0]["why"], str(g))
+        api("/api/graph", {"cypher": "CREATE (:Junk {made_by: 'a test'})"})
+        g = api("/api/graph", {"cypher": "MATCH (j:Junk) RETURN count(j) AS n"})
+        check("an agent's query cannot change the graph: a write is rolled back", g.get("ok") and g["rows"][0]["n"] == 0, str(g))
+        g = api("/api/graph", {"cypher": "MATCH (t:Task RETURN t"})
+        check("a statement that does not parse comes back as an error, not a crash", not g.get("ok") and g.get("error"), str(g))
+
+        code, out = mb("agent_a", "remember", "billing/retry.py is imported by the nightly export; keep retry()'s signature.", "--file", "billing/retry.py")
+        check("an agent leaves a note on a file", code == 0 and "remembered" in out, out)
+        code, out = mb("agent_b", "recall", "Rename retry() in billing/retry.py", "--worker", "worker_b")
+        check("recall shows the earlier attempt, the reason and the note before anything is dispatched",
+              code == 0 and "old backoff constant" in out and "nightly export" in out, out)
+        check("recall shows each worker's record on connected work", "worker_b" in out and "sent back or failed" in out, out)
+
+        code, out = mb("agent_a", "dispatch", "worker_b", "SLOW rewrite billing/retry.py around a token bucket.", "--title", "Token bucket")
+        j3 = job_id(out)
+        wait_for(lambda: stage_of(j3)[0] == "working", 20)
+        code, out = mb("agent_b", "recall", "Fix the import order in billing/retry.py", "--worker", "worker_a")
+        check("work that is going on right now on the same file is flagged", "worker_b is working on" in out and f"job-{j3}" in out, out)
+        api("/api/stop", {"me": "agent_a", "ticket": stage_of(j3)[1]})
+
+        st = api("/api/context")
+        check("the store is one Relate file next to the database, with a read-only snapshot for outside agents",
+              st.get("ok") and os.path.isfile(st["store"]) and os.path.isfile(st["snapshot"]) and st["nodes"].get("Task", 0) >= 3
+              and st["relationships"].get("TOUCHED", 0) >= 3, str(st))
+        v = api("/api/graph?task=" + f"job-{j2}")
+        labels = {n["label"] for n in v.get("nodes", [])}
+        check("the picture of one task reaches its worker, its files, the earlier attempt and the lesson",
+              v.get("ok") and {"Task", "Agent", "File", "Lesson"} <= labels and any(l["type"] == "GIVEN" for l in v["links"]), str(labels))
 finally:
     subprocess.run(["pkill", "-f", "worker.py fakebot"], check=False)
     subprocess.run(["pkill", "-f", "worker.py jsonbot"], check=False)
