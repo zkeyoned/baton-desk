@@ -57,7 +57,7 @@ python3 demo_report.py --serve           # three workers pass one job along unti
     ⚠ ben is working on `billing/retry.py` right now (job-4: Token-bucket rewrite). Do not edit it blind — check with them first.
 ```
 
-The store it leaves behind is one file you can open with the Relate CLI:
+After `python3 demo_relate.py` has run, the store it leaves behind (`demo-desk/context.rl`, not committed: the demo builds it from nothing, so every node in it comes from what the run did) is one file you can open with the Relate CLI:
 
 ```bash
 relate query --database demo-desk/context.snapshot.rl --read-only --mode table \
