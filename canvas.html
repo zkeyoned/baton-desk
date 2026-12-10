@@ -463,6 +463,66 @@ body.tiling .node.k-res .rb.pdf iframe{visibility:hidden}
 .dact p{margin:0 0 4px;font-size:13px;color:var(--warn)}
 @media (max-width:900px){ .side{width:216px} .dr{width:min(384px,92%)} }
 @media (prefers-reduced-motion:reduce){ .node.pop,.head.pop,.node.live,.edge.flow,.node.arrive::after{animation:none} .world.fly{transition:none} }
+
+/* ---- the context graph (Relate): who, what, which files, and why something was sent back ---- */
+.relsheet{width:min(1180px,calc(100vw - 48px));height:min(760px,calc(100vh - 48px));display:flex;position:relative}
+.relg{flex:1;min-width:0;position:relative;background:radial-gradient(circle at 50% 40%,rgba(143,180,255,.05),transparent 60%)}
+.relg svg{width:100%;height:100%;display:block;cursor:grab}
+.relg svg.pan{cursor:grabbing}
+.relg .rl{stroke:rgba(255,255,255,.13);stroke-width:1}
+.relg .rl.given{stroke:var(--acc);stroke-width:1.6;stroke-dasharray:5 4;animation:relflow 1.2s linear infinite}
+.relg .rl.retry{stroke:var(--warn);stroke-width:1.4}
+.relg .rl.about{stroke:rgba(242,184,92,.55)}
+.relg .rl.dim{opacity:.12}
+.relg .rl.hot{stroke:var(--ink);stroke-width:1.8;opacity:1}
+@keyframes relflow{to{stroke-dashoffset:-18}}
+.relg g.rn{cursor:pointer;transition:opacity .2s}
+.relg g.rn.dim{opacity:.16}
+.relg g.rn circle{stroke:rgba(0,0,0,.5);stroke-width:1.5;transition:r .2s}
+.relg g.rn.sel circle{stroke:#fff;stroke-width:2.2}
+.relg g.rn text{font-size:10.5px;fill:#c9cdd6;pointer-events:none;paint-order:stroke;stroke:#131519;stroke-width:3px}
+.relg g.rn text.small{fill:#8a8f9a;font-size:9.5px}
+.relg .rlt{font-size:9px;fill:var(--sub);pointer-events:none;paint-order:stroke;stroke:#131519;stroke-width:3px}
+.relkey{position:absolute;left:16px;bottom:14px;display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--sub);max-width:calc(100% - 32px)}
+.relkey span{display:inline-flex;align-items:center;gap:5px}
+.relkey i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.relkey i.ln{width:18px;height:0;border-radius:0;border-top:2px dashed var(--acc)}
+.reltop{position:absolute;left:18px;top:14px;right:18px;display:flex;align-items:center;gap:8px;pointer-events:none}
+.reltop b{font-size:14px;font-weight:600}
+.reltop span{font-size:12px;color:var(--sub)}
+.reltop .seg{pointer-events:auto;margin-left:auto;display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-right:34px}
+.reltop .seg button{height:28px;padding:0 10px;border:0;background:transparent;color:var(--sub);font-size:12px;cursor:pointer}
+.reltop .seg button.on{background:rgba(255,255,255,.08);color:var(--ink)}
+.rels{width:372px;flex:none;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.rels .rsb{flex:1;overflow:auto;padding:44px 16px 16px}
+.rels h4{font-size:11.5px;color:var(--mute);letter-spacing:.06em;font-weight:500;margin:16px 0 8px}
+.rels h4:first-child{margin-top:0}
+.rels .rcard{border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:rgba(255,255,255,.025);font-size:12.5px;line-height:1.55}
+.rels .rcard b{display:block;font-size:13px;margin-bottom:2px;word-break:break-word}
+.rels .rcard em{font-style:normal;color:var(--sub);font-size:11.5px}
+.rels .rcard p{margin:6px 0 0;color:#cfd3da;word-break:break-word}
+.rels .rrow{display:flex;gap:8px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line);font-size:12px;cursor:pointer}
+.rels .rrow:first-of-type{border-top:0}
+.rels .rrow:hover b{color:var(--ink)}
+.rels .rrow i{font-style:normal;color:var(--mute);font-size:10.5px;flex:none;width:86px;font-family:ui-monospace,"SF Mono",Menlo,monospace}
+.rels .rrow b{font-weight:400;color:#cfd3da;margin:0;font-size:12px}
+.rels .qs{display:flex;flex-wrap:wrap;gap:6px}
+.rels .qs button{border:1px solid var(--line);background:transparent;color:var(--sub);border-radius:8px;font-size:11.5px;padding:5px 8px;cursor:pointer}
+.rels .qs button:hover{color:var(--ink);border-color:var(--line2)}
+.rels textarea{width:100%;margin-top:8px;min-height:84px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.3);color:#d7dbe3;font:11.5px/1.5 ui-monospace,"SF Mono",Menlo,monospace;padding:9px 10px;outline:none}
+.rels textarea:focus{border-color:var(--line2)}
+.rels .run{margin-top:6px;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--mute)}
+.rels .run button{height:28px;padding:0 12px;border-radius:8px;border:0;background:var(--acc);color:#0b0d12;font-size:12px;font-weight:600;cursor:pointer}
+.rels table{width:100%;border-collapse:collapse;margin-top:8px;font-size:11.5px}
+.rels th{text-align:left;color:var(--mute);font-weight:500;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}
+.rels td{padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top;color:#cfd3da;word-break:break-word}
+.rels .err{color:var(--bad);font-size:12px;margin-top:8px;white-space:pre-wrap}
+.relfoot{padding:9px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--mute);line-height:1.5}
+.relfoot code{font-family:ui-monospace,"SF Mono",Menlo,monospace;color:var(--sub)}
+.knew{border:1px solid rgba(143,180,255,.28);background:rgba(143,180,255,.06);border-radius:11px;padding:10px 12px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#d4dcf0;max-height:240px;overflow:auto}
+.knewb{margin-top:8px}
+.nf .kn{margin-left:auto;color:var(--acc);font-size:11px;display:inline-flex;align-items:center;gap:4px}
+.nf .kn::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--acc)}
 </style>
 </head>
 <body>
@@ -497,6 +557,7 @@ body.tiling .node.k-res .rb.pdf iframe{visibility:hidden}
         <button class="tb" id="replay" title="把这张画布上的事从头放一遍">回放</button>
         <button class="tb on" id="follow" title="有新的一步时，画面自动跟过去"><i></i>跟随</button>
         <div class="zoomer"><button id="zout" title="缩小">−</button><span id="zoom">100%</span><button id="zin" title="放大">+</button></div>
+        <button class="tb" id="rel" title="人、活、文件、打回理由之间的关系（Relate 图）" hidden>关系</button>
         <button class="tb" id="fit" title="把所有事放进一屏">全览</button>
       </div>
     </header>
@@ -525,6 +586,8 @@ body.tiling .node.k-res .rb.pdf iframe{visibility:hidden}
 <div class="drop" id="drop"><div><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12V3M5.5 6.5L9 3l3.5 3.5M3 12v2.2c0 .4.4.8.8.8h10.4c.4 0 .8-.4.8-.8V12"/></svg><b>松手放进来</b><span>会跟着你下一句话一起交出去</span></div></div>
 <div class="viewer" id="viewer"><div class="vwin" id="vWin"><div class="vbar"><div class="vname"><b id="vName"></b><span id="vMeta"></span></div><button data-v="prev" title="上一个（←）"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3 4.5 6l3 3"/></svg></button><button data-v="next" title="下一个（→）"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3l3 3-3 3"/></svg></button><a id="vSave" class="vbtn" title="存到电脑上">存一份</a><button data-v="close" title="关上（Esc）">×</button></div><div class="vbody" id="vBody"></div></div></div>
 <div class="modal" id="prof"><div class="sheet psheet" style="position:relative"><button class="xclose" data-prof="close">×</button><div class="pbody" id="pbody"></div></div></div>
+<div class="modal" id="relm"><div class="sheet relsheet"><button class="xclose" data-rel="close">×</button>
+  <div class="relg" id="relg"></div><div class="rels"><div class="rsb" id="rels" data-raw></div><div class="relfoot" id="relfoot" data-raw></div></div></div></div>
 <div class="modal" id="modal"><div class="sheet" style="position:relative"><button class="xclose" data-set="close">×</button>
   <nav class="snav"><h3>设置</h3><button data-tab="me">我</button><button data-tab="agents">智能体</button><button data-tab="about">关于</button></nav>
   <div class="sbody" id="sbody"></div></div></div>
@@ -555,7 +618,8 @@ const W = 212, H = 96, GX = 62, ROW = 132, HEAD = 62, GAP = 70, PX = 72, PY = 64
 /* ================= state ================= */
 /* one thing = one canvas. scope is which one is open: "g<goal id>" (a main task with its pieces), "t<root>" (a task on
    its own), "" (everything at once, the overview) or "new" (a blank canvas waiting for the first sentence) */
-let ATTACHED = {}, RESULTS = {};
+let ATTACHED = {}, RESULTS = {}, KNOWN = {}, CTXON = false;
+const CTXMARK = /\n\n--- 协作台已经知道的[^\n]*---\n/;
 let scope = null, shown = [], LABELS = {}, renaming = "", showArch = false;
 const lab = k => LABELS[k] || {};
 try { scope = localStorage.getItem("xzt-scope"); } catch (e) {}
@@ -762,7 +826,8 @@ function nodeHTML(n, t) {
   const foot = n.live ? `<i class="spin"></i><span data-since="${n.ts}" data-pre="正在做 · "></span>`
     : n.kind === "ghost" ? `<span data-since="${n.ts}" data-pre="已经等了 "></span>` : hms(n.ts);
   if (n.kind === "stack") return head + `<div class="nb"><b>${esc(n.text)}</b><br><span>最后一步：<span data-raw>${esc(n.sub)}</span></span></div><div class="nf">${n.deep ? "点开，在右边看全部" : "点开，看最近几步"}</div>`;
-  return head + `<div class="nb">${body}</div><div class="nf">${foot}</div>`;
+  const k = n.kind === "send" && KNOWN[n.ref || t.ref], chip = k && k.n ? `<span class="kn" data-raw title="${L("派出时，关系图附上了几条相关的旧事", "Connected facts the graph attached when this went out")}">${L("带 " + k.n + " 条关联", k.n + " connected")}</span>` : "";
+  return head + `<div class="nb">${body}</div><div class="nf">${foot}${chip}</div>`;
 }
 
 function render() {
@@ -954,7 +1019,7 @@ function drawBar() {
   $("crumb").innerHTML = view === "chat" ? "群聊" : rp ? `回放<span>${scope && scope !== "new" ? "只放这张画布 · " : ""}再点一下「回放」停下</span>` : scope === "new" ? `新的一件事<span>还没开始</span>`
     : cur ? `<b data-raw>${esc(cur.goal ? cur.goal.title : cur.tasks[0].title)}</b><span>${esc(curSub)}</span>` : `全部<span>${open} 件在办 · ${done} 件办完</span>`;
   $("tools").hidden = view !== "canvas";
-  $("replay").classList.toggle("on", !!rp); $("replay").textContent = rp ? "停" : "回放"; $("replay").hidden = EV.length < 2;
+  $("replay").classList.toggle("on", !!rp); $("replay").textContent = rp ? "停" : "回放"; $("replay").hidden = EV.length < 2; $("rel").hidden = !CTXON;
   $("follow").classList.toggle("on", follow);
   const ws = D.workers || [];
   const opts = `<optgroup label="说需求，让主助手来拆、来分">` + (D.agents || []).map(a => `<option value="lead:${esc(a)}">交给 ${esc(cap(a))} 来分</option>`).join("") + `</optgroup><optgroup label="自己选人，直接派">` + ws.map(w => `<option value="${esc(w)}">${esc(cap(w))}</option>`).join("") + `</optgroup>`;
@@ -1033,6 +1098,118 @@ $("zin").onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1.2, 
 $("zout").onclick = () => { const r = stage.getBoundingClientRect(); zoomAt(1 / 1.2, r.width / 2, r.height / 2); apply(true); };
 $("fit").onclick = fit;
 $("follow").onclick = () => { follow = !follow; drawBar(); };
+
+
+/* ================= the context graph: the desk's Relate store, drawn and asked ================= */
+const L = (zh, en) => SET.lang === "en" ? en : zh;
+let REL = null, relSel = "", relQ = {}, relOut = null, relBusy = false, relCam = {x: 0, y: 0, s: 1};
+const RCOL = {Goal: "var(--acc)", File: "#6f7785", Lesson: "var(--warn)", Agent: "#c1a8ff"};
+const OCOL = {accepted: "var(--ok)", rejected: "var(--warn)", failed: "var(--bad)", stopped: "var(--mute)", "in progress": "var(--acc)", "waiting for review": "var(--rev)"};
+const RRAD = {Goal: 15, Agent: 13, Task: 10, Lesson: 8, File: 6};
+const relColor = n => n.label === "Task" ? (OCOL[n.props.outcome] || "var(--sub)") : n.label === "Agent" ? color(n.name) : (RCOL[n.label] || "var(--sub)");
+const RELQS = [
+  [() => L("这个文件谁动过、为什么被打回", "Who touched this file, and why was it sent back"),
+   "MATCH (f:File)<-[:TOUCHED]-(t:Task)-[:ASSIGNED_TO]->(a:Agent)\nWHERE f.made IS NULL\nOPTIONAL MATCH (l:Lesson)-[:ABOUT]->(t)\nRETURN f.name AS file, a.name AS worker, t.outcome AS outcome, l.text AS why\nORDER BY l.text IS NULL, file LIMIT 15"],
+  [() => L("谁带着谁的经验出发", "Which task left knowing what"),
+   "MATCH (t:Task)-[g:GIVEN]->(x)\nMATCH (t)-[:ASSIGNED_TO]->(a:Agent)\nRETURN t.title AS task, a.name AS worker, coalesce(x.title, x.text) AS knew, g.why AS via\nLIMIT 20"],
+  [() => L("每个人在相关的活上成绩如何", "Each worker's record"),
+   "MATCH (a:Agent)<-[:ASSIGNED_TO]-(t:Task)\nRETURN a.name AS worker, count(t) AS tasks,\n  sum(CASE WHEN t.outcome = 'accepted' THEN 1 ELSE 0 END) AS accepted,\n  sum(CASE WHEN t.outcome IN ['rejected','failed'] THEN 1 ELSE 0 END) AS bounced\nORDER BY tasks DESC"],
+  [() => L("两个人碰过同一个文件", "Two workers, one file"),
+   "MATCH (a:Agent)<-[:ASSIGNED_TO]-(:Task)-[:TOUCHED]->(f:File)<-[:TOUCHED]-(:Task)-[:ASSIGNED_TO]->(b:Agent)\nWHERE a.name < b.name AND f.made IS NULL\nRETURN a.name AS one, b.name AS other, count(DISTINCT f) AS shared, collect(DISTINCT f.name)[..4] AS files\nORDER BY shared DESC"],
+  [() => L("打回之后重做成了吗", "Sent back, then redone — did it land"),
+   "MATCH (l:Lesson)-[:ABOUT]->(t:Task)-[:ASSIGNED_TO]->(a:Agent)\nOPTIONAL MATCH (n:Task)-[:RETRY_OF]->(t)\nOPTIONAL MATCH (n)-[:ASSIGNED_TO]->(b:Agent)\nRETURN t.title AS task, a.name AS first, l.text AS why, b.name AS redone_by, n.outcome AS then\nLIMIT 15"],
+];
+async function openRel(q) {
+  const g = scope && scope[0] === "g" ? {goal: scope.slice(1)} : scope && scope[0] === "t" ? {task: (taskBy(scope.slice(1)) || {}).ref || scope.slice(1)} : {};
+  relQ = q || g; relSel = ""; REL = null; relOut = null; relCam = {x: 0, y: 0, s: 1};
+  $("relm").classList.add("open"); drawRel(); await loadRel();
+}
+async function loadRel() {
+  let r = null;
+  try { r = await fetch("api/graph?" + new URLSearchParams(relQ)).then(r => r.json()); } catch (e) {}
+  if (r && r.ok && !r.nodes.length && (relQ.goal || relQ.task)) { relQ = {}; return loadRel(); }     // nothing under this one yet: show the whole desk
+  REL = r && r.ok ? r : {nodes: [], links: [], counts: {}, relationships: 0, error: (r && r.error) || "no answer"};
+  layoutRel(); drawRel();
+}
+function layoutRel() {
+  const ns = REL.nodes, idx = new Map(ns.map((n, i) => [n.id, i])), ls = REL.links.filter(l => idx.has(l.s) && idx.has(l.t));
+  REL.links = ls; REL.deg = new Map();
+  for (const l of ls) { REL.deg.set(l.s, (REL.deg.get(l.s) || 0) + 1); REL.deg.set(l.t, (REL.deg.get(l.t) || 0) + 1); }
+  const N = ns.length, R = 90 + Math.sqrt(N) * 62;
+  ns.forEach((n, i) => { const a = i * 2.399963, r = R * Math.sqrt((i + .5) / N); n.x = Math.cos(a) * r; n.y = Math.sin(a) * r; n.vx = n.vy = 0; });
+  const iters = N > 220 ? 140 : 320, want = {GIVEN: 170, RETRY_OF: 130, SPLIT_INTO: 150, ASSIGNED_TO: 190, TOUCHED: 96, PRODUCED: 80, ABOUT: 84, DISPATCHED: 220, ASKED_FOR: 170, LED_BY: 170};
+  for (let it = 0; it < iters; it++) {
+    const cool = 1 - it / iters;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const a = ns[i], b = ns[j]; let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy || .01;
+      if (d2 > 250000) continue;
+      const big = (a.label !== "File" ? 1.9 : 1) * (b.label !== "File" ? 1.9 : 1), f = 2600 * big / d2, d = Math.sqrt(d2); dx /= d; dy /= d; a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+    }
+    for (const l of ls) {
+      const a = ns[idx.get(l.s)], b = ns[idx.get(l.t)], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - (want[l.type] || 130)) * .03;
+      a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+    }
+    for (const n of ns) { n.vx -= n.x * .0022; n.vy -= n.y * .0022; n.x += clamp(n.vx, -18, 18) * cool; n.y += clamp(n.vy, -18, 18) * cool; n.vx *= .55; n.vy *= .55; }
+  }
+  REL.byId = new Map(ns.map(n => [n.id, n]));
+}
+function relNear(id) { const s = new Set([id]); for (const l of REL.links) { if (l.s === id) s.add(l.t); if (l.t === id) s.add(l.s); } return s; }
+function drawRel() {
+  const box = $("relg"), side = $("rels"), foot = $("relfoot");
+  const what = relQ.goal ? L("这件主任务", "This goal") : relQ.task ? L("这一单和它连着的", "This task and what it connects to") : L("整张台子", "The whole desk");
+  if (!REL) { box.innerHTML = `<div class="reltop"><b>${L("关系图", "Context graph")}</b><span>${L("正在读 Relate…", "Reading the Relate store…")}</span></div>`; side.innerHTML = ""; foot.innerHTML = ""; return; }
+  const ns = REL.nodes, near = relSel ? relNear(relSel) : null, c = REL.counts || {};
+  const xs = ns.map(n => n.x), ys = ns.map(n => n.y), x0 = Math.min(...xs, -100) - 70, x1 = Math.max(...xs, 100) + 70, y0 = Math.min(...ys, -100) - 60, y1 = Math.max(...ys, 100) + 60;
+  const cls = l => "rl" + (l.type === "GIVEN" ? " given" : l.type === "RETRY_OF" ? " retry" : l.type === "ABOUT" ? " about" : "") + (near ? (l.s === relSel || l.t === relSel ? " hot" : " dim") : "");
+  const few = ns.length <= 70;
+  const lines = REL.links.map(l => { const a = REL.byId.get(l.s), b = REL.byId.get(l.t); return `<line class="${cls(l)}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"/>`
+    + (near && (l.s === relSel || l.t === relSel) || (few && ["GIVEN", "RETRY_OF"].includes(l.type)) ? `<text class="rlt" text-anchor="middle" x="${((a.x + b.x) / 2).toFixed(1)}" y="${((a.y + b.y) / 2 - 3).toFixed(1)}">${esc(l.type)}</text>` : ""); }).join("");
+  const dots = ns.map(n => { const r = RRAD[n.label] || 7, show = n.label !== "File" || few || (near && near.has(n.id)) || (REL.deg.get(n.id) || 0) > 2;
+    const name = n.label === "File" ? String(n.name).split("/").pop() : n.label === "Agent" ? cap(n.name) : n.name.length > 16 ? n.name.slice(0, 15) + "…" : n.name;
+    return `<g class="rn${n.id === relSel ? " sel" : ""}${near && !near.has(n.id) ? " dim" : ""}" data-rn="${esc(n.id)}" transform="translate(${n.x.toFixed(1)},${n.y.toFixed(1)})"><circle r="${r}" fill="${relColor(n)}"/>${show ? `<text class="${n.label === "File" ? "small" : ""}" y="${r + 12}" text-anchor="middle">${esc(name)}</text>` : ""}</g>`; }).join("");
+  box.innerHTML = `<svg id="relsvg" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" preserveAspectRatio="xMidYMid meet"><g id="relw" transform="translate(${relCam.x},${relCam.y}) scale(${relCam.s})">${lines}${dots}</g></svg>`
+    + `<div class="reltop"><b>${L("关系图", "Context graph")}</b><span>${esc(what)} · ${ns.length} ${L("个节点", "nodes")} · ${REL.links.length} ${L("条关系", "relationships")}</span><div class="seg"><button data-relq="scope" class="${relQ.goal || relQ.task ? "on" : ""}">${L("这张画布", "This canvas")}</button><button data-relq="all" class="${relQ.goal || relQ.task ? "" : "on"}">${L("整张台子", "Whole desk")}</button></div></div>`
+    + `<div class="relkey"><span><i style="background:var(--acc)"></i>${L("主任务", "Goal")}</span><span><i style="background:var(--ok)"></i>${L("收下的活", "Task, accepted")}</span><span><i style="background:var(--warn)"></i>${L("打回的活 / 理由", "Sent back / the reason")}</span><span><i style="background:var(--bad)"></i>${L("没做成", "Failed")}</span><span><i style="background:#c1a8ff"></i>${L("人和助手", "People and agents")}</span><span><i style="background:#6f7785"></i>${L("文件", "File")}</span><span><i class="ln"></i>GIVEN · ${L("出发时带上的", "handed over at dispatch")}</span></div>`;
+  const n = relSel && REL.byId.get(relSel);
+  let h = "";
+  if (REL.error) h += `<div class="err">${esc(REL.error)}</div>`;
+  if (n) {
+    const p = n.props, links = REL.links.filter(l => l.s === n.id || l.t === n.id);
+    h += `<h4>${L("点开的这个", "Selected")}</h4><div class="rcard"><em>${esc(n.label)}${p.outcome ? " · " + esc(p.outcome) : ""}${p.kind && n.label === "Lesson" ? " · " + esc(p.kind) : ""}</em><b>${esc(p.title || p.name || p.path || p.text || n.name)}</b>`
+      + (n.label === "Task" ? `<em>${esc(p.id)}${p.ticket ? " · " + esc(p.ticket) : ""}${p.scene ? " · " + esc(p.scene) : ""}${p.took ? " · " + dur(p.took) : ""}</em>` : "")
+      + (p.error ? `<p>${esc(p.error)}</p>` : "") + `</div><h4>${L("它连着什么", "What it connects to")} · ${links.length}</h4><div class="rcard">`
+      + (links.map(l => { const out = l.s === n.id, o = REL.byId.get(out ? l.t : l.s); return `<div class="rrow" data-rn="${esc(o.id)}"><i>${out ? "" : "← "}${esc(l.type)}${out ? " →" : ""}</i><b>${esc(o.label === "File" ? o.props.path : o.name)}${l.why ? ` <em>(${esc(l.why)})</em>` : ""}</b></div>`; }).join("") || `<em>${L("没有连线", "no links")}</em>`) + `</div>`;
+  } else {
+    h += `<h4>${L("这张图里有什么", "What is in this graph")}</h4><div class="rcard"><p style="margin:0">${["Goal", "Task", "Agent", "File", "Lesson", "Term"].filter(k => c[k]).map(k => `${c[k]} ${k}`).join(" · ")} · ${REL.relationships} ${L("条关系", "relationships")}</p><p><em>${L("每派一件事、每交回一次、每次收下或打回，都会写进这张图。派下一件事之前，台子先沿着关系查：同一个文件谁动过、为什么被打回、现在谁在改——查到的会附在任务书后面，连线是虚线的 GIVEN。点一个圆点看它连着什么。", "Every dispatch, hand-back, acceptance and rejection lands in this graph. Before the next job goes out the desk walks it: who touched the same file, why an attempt was sent back, who is on it now — what it finds is appended to the brief, and drawn as a dashed GIVEN link. Click a dot to see what it connects to.")}</em></p></div>`;
+  }
+  h += `<h4>${L("问这张图（Cypher，只读）", "Ask the graph (Cypher, read-only)")}</h4><div class="qs">${RELQS.map((q, i) => `<button data-relp="${i}">${esc(q[0]())}</button>`).join("")}</div><textarea id="relcy" spellcheck="false" placeholder="MATCH (t:Task)-[:TOUCHED]->(f:File) RETURN f.name, count(t)">${esc(relOut && relOut.q || "")}</textarea><div class="run"><button data-relrun="1">${relBusy ? "…" : L("问", "Run")}</button><span>${relOut && relOut.rows ? relOut.rows.length + L(" 行", " row(s)") : ""}</span></div>`;
+  if (relOut && relOut.error) h += `<div class="err">${esc(relOut.error)}</div>`;
+  if (relOut && relOut.rows) h += relOut.rows.length ? `<table><tr>${relOut.columns.map(k => `<th>${esc(k)}</th>`).join("")}</tr>${relOut.rows.map(r => `<tr>${relOut.columns.map(k => `<td>${esc(r[k] == null ? "—" : typeof r[k] === "object" ? JSON.stringify(r[k]) : r[k])}</td>`).join("")}</tr>`).join("")}</table>` : `<div class="err" style="color:var(--mute)">${L("没有结果", "no rows")}</div>`;
+  const keep = $("relcy") && document.activeElement === $("relcy") ? $("relcy").value : null, sc = side.scrollTop;
+  side.innerHTML = h; side.scrollTop = sc; if (keep != null) { $("relcy").value = keep; $("relcy").focus(); }
+  foot.innerHTML = `Relate by Neo4j · ${L("内嵌、单文件", "embedded, one file")} <code>context.rl</code> · ${L("助手也能问", "agents ask it too")}: <code>mailbox graph "…"</code>`;
+}
+async function runRel(q) {
+  relBusy = true; relOut = {q}; drawRel();
+  let r = null; try { r = await fetch("api/graph", {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({cypher: q})}).then(r => r.json()); } catch (e) {}
+  relBusy = false; relOut = r && r.ok ? {q, columns: r.columns, rows: r.rows} : {q, error: (r && r.error) || "no answer"}; drawRel();
+}
+$("rel").onclick = () => openRel();
+$("relm").addEventListener("click", e => {
+  if (e.target === $("relm") || e.target.closest("[data-rel=close]")) return $("relm").classList.remove("open");
+  const rn = e.target.closest("[data-rn]"); if (rn) { relSel = relSel === rn.dataset.rn && !rn.classList.contains("rrow") ? "" : rn.dataset.rn; return drawRel(); }
+  const q = e.target.closest("[data-relq]"); if (q) { const g = scope && scope[0] === "g" ? {goal: scope.slice(1)} : scope && scope[0] === "t" ? {task: (taskBy(scope.slice(1)) || {}).ref || scope.slice(1)} : {}; relQ = q.dataset.relq === "all" ? {} : g; relSel = ""; REL = null; drawRel(); return loadRel(); }
+  const p = e.target.closest("[data-relp]"); if (p) return runRel(RELQS[Number(p.dataset.relp)][1]);
+  if (e.target.closest("[data-relrun]")) { const v = $("relcy").value.trim(); if (v) runRel(v); return; }
+  if (e.target.closest("#relsvg") && relSel) { relSel = ""; drawRel(); }
+});
+$("relm").addEventListener("wheel", e => { if (!e.target.closest("#relsvg")) return; e.preventDefault(); const k = e.deltaY < 0 ? 1.12 : 1 / 1.12; relCam.s = clamp(relCam.s * k, .4, 4); $("relw").setAttribute("transform", `translate(${relCam.x},${relCam.y}) scale(${relCam.s})`); }, {passive: false});
+let relDrag = null;
+$("relm").addEventListener("pointerdown", e => { if (e.target.closest("#relsvg") && !e.target.closest("[data-rn]")) relDrag = {x: e.clientX, y: e.clientY, cx: relCam.x, cy: relCam.y, k: (() => { const s = $("relsvg"), vb = s.viewBox.baseVal, r = s.getBoundingClientRect(); return Math.max(vb.width / r.width, vb.height / r.height); })()}; });
+window.addEventListener("pointermove", e => { if (!relDrag) return; relCam.x = relDrag.cx + (e.clientX - relDrag.x) * relDrag.k; relCam.y = relDrag.cy + (e.clientY - relDrag.y) * relDrag.k; const w = $("relw"); if (w) w.setAttribute("transform", `translate(${relCam.x},${relCam.y}) scale(${relCam.s})`); });
+window.addEventListener("pointerup", () => { relDrag = null; });
+document.addEventListener("click", e => { const b = e.target.closest("[data-rel=task]"); if (b) openRel({task: b.dataset.ref}); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("relm").classList.contains("open")) { $("relm").classList.remove("open"); e.stopPropagation(); } if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && document.activeElement === $("relcy")) { const v = $("relcy").value.trim(); if (v) runRel(v); } }, true);
 
 /* ================= a participant's page: what they did, how it went, what it cost ================= */
 let PROF = null, profName = "";
@@ -1146,7 +1323,9 @@ function drawDrawer() {
   if (!t) { dr.classList.remove("open"); return; }
   const n = selNode && ALLN.get(selNode), K = n && (KIND[n.kind] || ["", ""]);
   const use = detail && detailRef === ((n && n.ref) || t.ref) ? detail : null, tk = use && use.ticket, jb = use && use.job;
-  const brief = jb ? (jb.brief || (jb.task || "").split("\n\n--- A previous attempt")[0]) : "";
+  const brief = jb ? (jb.brief || (jb.task || "").split("\n\n--- A previous attempt")[0]).split(CTXMARK)[0] : "";
+  const knew = jb ? ((jb.task || "").split(CTXMARK)[1] || "").split("\n\nThis came from the desk's Relate graph")[0].trim() : "";
+  let kn = 0; try { kn = jb && jb.ctx ? (JSON.parse(jb.ctx).given || []).length : 0; } catch (e) {}
   const sc = jb && jb.scene ? sceneDef(jb.scene) : null;
   const result = tk && (tk.result || (tk.tail || []).join("\n")) || "";
   const files = tk && tk.artifacts && tk.artifacts.length ? tk.artifacts : [], given = ATTACHED[t.root] || [];
@@ -1158,6 +1337,7 @@ function drawDrawer() {
     timeline(t) + `</div>` +
     (sc ? `<div class="dsec">场景</div><div class="pre"><b>${esc(sc.name)}${(jb.round || 1) > 1 ? ` · 第 ${jb.round} 轮` : ""}</b>：${esc(sc.gist)}\n回来以后：${esc(sc.after)}</div>` : "") +
     (brief ? `<div class="dsec">任务书${detailRef && n ? "（这一版）" : ""}</div><div class="pre" data-raw>${esc(brief)}</div>` : "") +
+    (knew ? `<div class="dsec" data-raw>${L("出发时带上的 · 关系图查到 " + kn + " 条", "What it was sent out knowing · " + kn + " connected fact" + (kn === 1 ? "" : "s"))}</div><div class="knew" data-raw>${esc(knew)}</div><div class="knewb"><button class="btn" data-rel="task" data-ref="job-${esc(String(jb.id))}" data-raw>${L("在关系图里看这一单", "See this task in the graph")}</button></div>` : "") +
     (result ? `<div class="dsec">他交回来的话</div><div class="pre" data-raw>${esc(result)}</div>` : "") +
     (given.length ? `<div class="dsec">你给的附件</div>` + tiles("att:" + t.root, given.map(f => ({name: f.name, size: f.size, url: fileURL(f.tid, f.name)}))) : "") +
     (files.length ? `<div class="dsec">留下的文件</div>` + tiles("art:" + detailRef, files.map(f => { const name = typeof f === "string" ? f : (f.name || f.path || ""); return {name, size: typeof f === "object" ? f.size : null, url: fileURL(detailRef, name)}; })) : "") +
@@ -1476,7 +1656,7 @@ async function pull() {
   if (!s.ok || !l.ok) throw new Error("bad answer");
   [s.operator, ...(s.agents || []), ...(s.workers || [])].forEach((n, i) => { AV[n] = `assets/avatar-${i ? (i - 1) % 5 + 1 : 0}.png`; });
   if (l.ui) { if (UI && l.ui !== UI && !rp) { location.reload(); return; } UI = l.ui; }   // page file changed on disk: load the new one
-  D = s; EV = l.events || []; GOALS = l.goals || []; LABELS = l.labels || {}; ATTACHED = l.attached || {}; RESULTS = l.results || {}; PARENT = l.parents || {}; SCN = l.scenes || {}; skew = s.now - Date.now() / 1000;
+  D = s; EV = l.events || []; GOALS = l.goals || []; LABELS = l.labels || {}; ATTACHED = l.attached || {}; RESULTS = l.results || {}; KNOWN = l.known || {}; CTXON = !!l.context; PARENT = l.parents || {}; SCN = l.scenes || {}; skew = s.now - Date.now() / 1000;
   if (typeof ctx === "number" && ctx && !GOALS.some(g => g.id === ctx)) ctx = 0;
   TITLE.clear();
   for (const [k, v] of Object.entries(LABELS)) if (k[0] === "t" && v.title) TITLE.set(k.slice(1), v.title);     // a name the person gave it wins
