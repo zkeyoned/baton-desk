@@ -31,7 +31,7 @@ except Exception:          # the desk runs without Relate; it just has no connec
 
 MARK = "\n\n--- 协作台已经知道的 · What the desk already knows (from the context graph) ---\n"
 _LOCK = threading.Lock()
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _STOP = set("""the a an and or of to in on for with is are was were be been it this that these those as at by from
 not no do does did done can could should would will you your we our they them their i me my he she his her its
@@ -161,7 +161,12 @@ class Graph:
             data = self._collect(src)
         finally:
             src.close()
-        self._run(lambda conn: self._write(conn, data, stamp), write=True)
+        def write(conn):
+            old = self._rows(conn, "MATCH (m:Meta {id:'sync'}) RETURN m.stamp AS s")
+            if old and not str(old[0]["s"]).startswith(f"v{SCHEMA_VERSION}:"):      # the shape changed: rebuild from SQLite, which has everything
+                conn.execute("MATCH (n) DETACH DELETE n")
+            self._write(conn, data, stamp)
+        self._run(write, write=True)
         return True
 
     def _collect(self, src):
@@ -227,13 +232,9 @@ class Graph:
             if row["sender"]:
                 people.add(row["sender"])
         # the same file is one node however it was written: a bare `server.py` becomes the one full path that ends in it
-        full = {}
+        anchored = sorted({p for t in tasks for p in t["files"] if p.startswith(("/", "~"))})
         for t in tasks:
-            for p in t["files"]:
-                if "/" in p:
-                    full.setdefault(os.path.basename(p), set()).add(p)
-        for t in tasks:
-            t["files"] = list(dict.fromkeys(next(iter(full[p])) if "/" not in p and len(full.get(p, ())) == 1 else p for p in t["files"]))
+            t["files"] = list(dict.fromkeys(_anchor(p, anchored) for p in t["files"]))
         for g in goals:
             people.add(g["owner"])
             if g.get("lead"):
@@ -316,11 +317,12 @@ class Graph:
     # ------------------------------------------------------------------ questions
 
     RELATED = """
-    // tasks connected to this brief through a file it names or a term it uses; rare terms count more
+    // tasks connected to this brief through a file it names or a term it uses; a shared file always counts,
+    // a shared term counts less the more tasks use it
     MATCH (x)<-[:TOUCHED|MENTIONS]-(t:Task)
     WHERE ((x:File AND x.path IN $files) OR (x:Term AND x.text IN $terms)) AND t.id <> $self AND NOT t.running
     WITH t, x, COUNT { (x)<-[:TOUCHED|MENTIONS]-(:Task) } AS df
-    WITH t, sum((CASE WHEN x:File THEN 4.0 ELSE 1.0 END) / (1 + log(toFloat(df)))) AS score,
+    WITH t, sum(CASE WHEN x:File THEN 2.0 + 2.0 / (1 + log(toFloat(df))) ELSE 1.0 / (1 + log(toFloat(df))) END) AS score,
          [f IN collect(CASE WHEN x:File THEN x.path END) WHERE f IS NOT NULL] AS files,
          [w IN collect(CASE WHEN x:Term THEN x.text END) WHERE w IS NOT NULL] AS terms
     WHERE score >= $floor
@@ -379,11 +381,12 @@ class Graph:
         p = {"files": files, "terms": terms, "self": self_id or "", "k": k, "floor": 2.0}
 
         def go(conn):
-            bare = [f for f in files if "/" not in f]
-            if bare:
-                known = {r["n"]: r["ps"] for r in conn.execute(
-                    "MATCH (f:File) WHERE f.name IN $names AND f.path CONTAINS '/' AND f.made IS NULL RETURN f.name AS n, collect(f.path) AS ps", {"names": bare})}
-                files[:] = list(dict.fromkeys(known[f][0] if len(known.get(f, ())) == 1 else f for f in files))
+            loose = [f for f in files if not f.startswith(("/", "~"))]
+            if loose:
+                anchored = [r["p"] for r in conn.execute(
+                    "MATCH (f:File) WHERE f.name IN $names AND (f.path STARTS WITH '/' OR f.path STARTS WITH '~') AND f.made IS NULL RETURN f.path AS p",
+                    {"names": [os.path.basename(f) for f in loose]})]
+                files[:] = list(dict.fromkeys(_anchor(f, anchored) for f in files))
                 p["files"] = files
             out = {"files": files, "terms": terms, "worker": worker}
             out["related"] = self._rows(conn, self.RELATED, p) if (files or terms) else []
@@ -416,7 +419,7 @@ class Graph:
             if c.get("holder") and c["holder"] != worker:
                 lines.append(f"⚠ `{c['file']}` is claimed by {c['holder']}" + (f" ({_cut(c['why'], 60)})" if c.get("why") else "") + ".")
         for t in r["related"]:
-            via = ", ".join(f"`{os.path.basename(f)}`" for f in t["files"][:3]) or "「" + "、".join(t["terms"][:4]) + "」"
+            via = ", ".join(f"`{n}`" for n in list(dict.fromkeys(os.path.basename(f) for f in t["files"]))[:3]) or "「" + "、".join(t["terms"][:4]) + "」"
             line = f"• {t['worker']} did「{_cut(t['title'], 60)}」({t['id']}) — {t['outcome']}. Connected through {via}."
             for l in t["lessons"][:2]:
                 line += f"\n    ↳ sent back because: {_cut(l, 260)}"
@@ -507,6 +510,14 @@ def add_note(sqlite_path, author, text, task="", files=None):
         return cur.lastrowid
     finally:
         c.close()
+
+
+def _anchor(p, anchored):
+    """`server.py` or `tests/e2e.py` is the full path that ends in it, when exactly one known path does."""
+    if p.startswith(("/", "~")):
+        return p
+    hits = [a for a in anchored if a.endswith("/" + p)]
+    return hits[0] if len(hits) == 1 else p
 
 
 def _given(raw):

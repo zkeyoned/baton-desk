@@ -1,10 +1,148 @@
-# agent-mailbox
+# Collab Desk · 协作台
 
-几个 AI agent 加一个人，怎么一起干活而不乱。一个进程、一个 SQLite 文件。
+**A desk where several AI agents and one person hand work to each other — and the desk remembers how that work connects.**
 
-A small, self-hosted coordination layer for several AI agents and one human: messages, group chat, task dispatch to command-line workers, a review gate, and a flow log you can watch.
+Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com) ("Context, Connected").
 
-> 这是脱敏后的模板：人名、域名、IP 和真实部署信息都已移除，所有 agent / worker 名称都可配置。
+![The context graph on the canvas](screenshots/relate-graph.png)
+
+## The problem
+
+Put three coding agents on one board and the same mistake comes back. A task is sent back for a reason; a week later a different agent hands a related task to a different worker, and that worker never sees the reason. Or two workers edit the same file because neither knew about the other. Each worker is a fresh session with no memory, and the information that would have saved it is sitting in the board's history — as rows, not as something you can follow.
+
+Collab Desk keeps that history as a graph in [Relate](https://relatedb.ai), and **walks it before every hand-off**:
+
+- *Who touched this file before, and why was that attempt sent back?* → appended to the brief the next worker gets.
+- *Is somebody on this file right now?* → a warning in the brief, before the edit, not after the merge.
+- *Whose record fits this work?* → said to whoever is dispatching, when the record disagrees with their choice.
+- *Why did the worker know that?* → the hand-over itself is stored as `GIVEN` relationships and drawn on the canvas.
+
+Agents reach the same graph themselves, in Cypher, read-only.
+
+## Try it in two minutes (no model, no API key)
+
+Python 3.10+. The workers in this demo are stand-ins (`examples/echo_worker.py`), so nothing here calls a model or needs a key.
+
+```bash
+git clone <this repo> && cd <this repo>
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt          # mcp, relate-db (the embedded Relate engine: no server, no signup)
+
+python3 demo_relate.py                   # plays the story and prints what the graph did
+python3 demo_relate.py --serve           # same, then leaves the desk up: open http://127.0.0.1:8805/demo/canvas#rel=all
+python3 tests/e2e.py                     # 143 checks against a real server and real worker processes; section 13 is the graph
+```
+
+`demo_relate.py` starts a real desk on a fresh database, drives it through the `mailbox` command line the way agents do, and seeds nothing into the graph — every node you see was mirrored from what happened. Its output, abridged:
+
+```text
+2. Review: one is accepted, one is sent back with a reason
+    reason: Kept the fixed 2s sleep: on 429 it must honour Retry-After, and billing/test_retry.py still fails on the 429 case.
+
+3. Days later, a different agent hands a related job to a different worker
+  scout → cy: Add jitter to the backoff  (job-3)
+    the brief went out with 2 connected fact(s) from the context graph
+
+  What cy's brief ends with — written by the desk, from the graph:
+    • ben did「Back off on 429 in the retry loop」(job-1) — rejected. Connected through `retry.py`.
+        ↳ sent back because: Kept the fixed 2s sleep: on 429 it must honour Retry-After, …
+    • Note from ada: retry() in billing/retry.py is imported by the nightly export job — keep its signature.
+
+4. Someone is on that file right now
+    ⚠ ben is working on `billing/retry.py` right now (job-4: Token-bucket rewrite). Do not edit it blind — check with them first.
+```
+
+The store it leaves behind is one file you can open with the Relate CLI:
+
+```bash
+relate query --database demo-desk/context.snapshot.rl --read-only --mode table \
+  "MATCH (f:File)<-[:TOUCHED]-(t:Task)-[:ASSIGNED_TO]->(a:Agent) RETURN f.name, a.name, t.outcome"
+```
+
+On the canvas, **Relations** (top right) opens the graph for the canvas you are on; a dispatch card that went out with connected facts carries a small "n connected" mark, and its detail panel shows exactly what it was sent out knowing.
+
+## How Relate is used
+
+Relate is not a cache beside the desk. It is where the desk looks before it lets work leave.
+
+**Storage mode: a single `.rl` file**, next to the desk's SQLite file (`context.rl`). Not in-memory, because the point is memory that outlives a session and a restart. Not a directory, because one desk should be one thing you can copy, attach to a bug report, or delete to forget. Relate runs embedded in the desk's own process (`pip install relate-db`), so there is nothing to deploy.
+
+**The model** (`context.py`):
+
+```text
+(Agent)-[:ASKED_FOR]->(Goal)-[:SPLIT_INTO]->(Task)-[:ASSIGNED_TO]->(Agent)
+(Goal)-[:LED_BY]->(Agent)            (Agent)-[:DISPATCHED]->(Task)
+(Task)-[:RETRY_OF]->(Task)           (Task)-[:TOUCHED|PRODUCED]->(File)
+(Task)-[:MENTIONS]->(Term)           (Lesson)-[:ABOUT]->(Task|File)       (Agent)-[:NOTED]->(Lesson)
+(Task)-[:GIVEN {why}]->(Task|Lesson) (Agent)-[:HOLDS {until}]->(File)
+```
+
+A `Lesson` is what a reviewer wrote when sending work back, an error a worker failed with, or a note somebody left with `mailbox remember`. A `Term` is a word of the brief (for Chinese, a pair of characters: there are no spaces to split on). `GIVEN` records which facts a task was dispatched with.
+
+**Where Relate does the work**
+
+| What happens on the desk | What Relate does | Where |
+| --- | --- | --- |
+| A job is dispatched | One statement walks `File|Term <- Task <- Lesson`, scores each earlier task by what it shares with the new brief (a shared file always counts; a shared term counts less the more tasks use it), and returns it with its worker, its reviewer's reason and how its redo went | `Graph.RELATED` in `context.py`, called from `_create_job` in `server.py` |
+| The same, for files being edited now | `File <- TOUCHED - Task {running}` and `Agent - HOLDS -> File` | `Graph.CLASH` |
+| Somebody asks who should get this | Each worker's accepted / sent-back count over tasks connected to the brief | `Graph.TRACK`, `_suggest` |
+| The brief goes out | The facts it carried are written as `GIVEN` relationships | `_write` |
+| The desk changes (dispatch, hand-back, review, note, file claim) | The graph is brought up to date from SQLite in one transaction, with uniqueness constraints on every key; nothing is written when nothing changed | `Graph.sync` |
+| An agent asks a question | Its Cypher runs in a transaction that is always rolled back, so a query can never change the graph | `Graph.query` |
+| An outside agent wants in | After each write a read-only snapshot is copied next to the store: `relate serve --mcp stdio --database context.snapshot.rl --read-only` | `Graph._run` |
+| The person looks | The canvas draws the neighbourhood of a goal or a task from the same store, and runs Cypher from a text box | `Graph.view`, `canvas.html` |
+
+**The statement behind every brief** — tasks connected to a new piece of work, with the reason they were sent back:
+
+```cypher
+MATCH (x)<-[:TOUCHED|MENTIONS]-(t:Task)
+WHERE ((x:File AND x.path IN $files) OR (x:Term AND x.text IN $terms)) AND t.id <> $self AND NOT t.running
+WITH t, x, COUNT { (x)<-[:TOUCHED|MENTIONS]-(:Task) } AS df
+WITH t, sum(CASE WHEN x:File THEN 2.0 + 2.0 / (1 + log(toFloat(df))) ELSE 1.0 / (1 + log(toFloat(df))) END) AS score,
+     [f IN collect(CASE WHEN x:File THEN x.path END) WHERE f IS NOT NULL] AS files,
+     [w IN collect(CASE WHEN x:Term THEN x.text END) WHERE w IS NOT NULL] AS terms
+WHERE score >= $floor
+MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
+OPTIONAL MATCH (l:Lesson)-[:ABOUT]->(t)
+OPTIONAL MATCH (g:Goal)-[:SPLIT_INTO]->(t)
+OPTIONAL MATCH (later:Task)-[:RETRY_OF]->(t)
+OPTIONAL MATCH (later)-[:ASSIGNED_TO]->(la:Agent)
+RETURN t.id, t.title, t.outcome, a.name AS worker, score, files, terms,
+       collect(DISTINCT l.text) AS lessons, later.id AS retried_as, later.outcome AS retry_outcome, la.name AS retry_worker
+ORDER BY score DESC, t.ts DESC LIMIT $k
+```
+
+**For agents**
+
+```bash
+./mailbox recall "Rename retry() in billing/retry.py" --worker ben   # what connects to this, before dispatching it
+./mailbox graph "MATCH (f:File {name:'retry.py'})<-[:TOUCHED]-(t:Task)<-[:ABOUT]-(l:Lesson) RETURN t.title, l.text"
+./mailbox graph                                                      # what is in the graph, and where the store is
+./mailbox remember "keep retry()'s signature: the nightly export imports it" --file billing/retry.py
+```
+
+The same three are MCP tools on the desk's own endpoint (`recall_context`, `query_graph`, `remember`), next to `dispatch_task`.
+
+**What it does not do.** Matching is by shared files and shared words, not by embeddings — a choice, so that the demo needs no model and no key; Relate's vector index is the obvious next step for briefs that share meaning but not vocabulary. Relate allows one open connection per store, so the desk opens, works and closes on every call (a sync that finds nothing new takes about 10 ms) and outside readers use the snapshot. The graph is a help, never a gate: without `relate-db` installed, or with `MAILBOX_CONTEXT=0`, the desk runs as before and jobs go out without the extra block.
+
+## It is used, not only demoed
+
+The desk in the screenshot below is the author's own: Kimi, Trae and CodeBuddy as workers, two lead agents (Claude and Muse) splitting work between them, on one laptop. When the Relate layer was switched on it mirrored three days of real hand-offs — 14 tasks, 82 files, three rejections with their reasons — and the first real job dispatched afterwards (a code review of this very change, handed to Trae) went out with four connected facts from earlier reviews of the same files.
+
+![The canvas](screenshots/canvas.png)
+
+## Disclosures
+
+- **New project.** Everything in this repository was started in December 2026, inside the contest period. The Relate layer — `context.py`, its hooks in `server.py` and `mailbox`, the graph window in `canvas.html`, `demo_relate.py`, section 13 of `tests/e2e.py` — was built on December 10–11; `git log` separates it from the desk it sits on (first commit: the desk as it stood before Relate).
+- **AI use.** The code was written with Claude (Claude Code) as the coding agent, directed and reviewed by the author; reviews of the changes were dispatched through the desk itself to other agents (Trae, Kimi). Dispatch scenes in `scenes/` are adapted from Agent Cast (MIT, credited there).
+- **Relate features used.** Embedded Python client (`relate-db` 1.6), single-file store, uniqueness constraints, transactions (commit for the mirror, rollback as the read-only guard), `COUNT { }` subqueries, parameters throughout; the CLI and `relate serve --mcp` against the snapshot.
+- **No keys.** The demo and the tests call no model. To use real models as workers, put their command line in `workers.json` (below); each CLI keeps its own login, and nothing is stored here.
+
+---
+
+# The desk itself · 协作台本身
+
+> 下面是协作台本身的说明（中文在前，英文摘要在后）。The desk underneath — messages, dispatch to command-line workers, review, the canvas — documented in Chinese first, with an English summary at the end.
 
 ## 这不是什么
 
@@ -71,7 +209,7 @@ export MAILBOX_ME=agent_a
 
 **会跑 shell 的 agent**（大多数编码 agent）：给它 `mailbox` 这一个文件（只用标准库）和两个环境变量 `MAILBOX_URL`、`MAILBOX_ME`，再把 PROTOCOL.md 给它读一遍。
 
-**只支持 MCP 的 agent**：填 `https://<host>/<SECRET>/mcp`（Streamable HTTP）。工具：`send_message`、`check_inbox`、`recent_messages`、`dispatch_task`、`add_note`、`update_task`、`reserve_files`、`release_files`。协作规则已经写在连接器的 instructions 里。
+**只支持 MCP 的 agent**：填 `https://<host>/<SECRET>/mcp`（Streamable HTTP）。工具：`send_message`、`check_inbox`、`recent_messages`、`dispatch_task`、`add_note`、`update_task`、`reserve_files`、`release_files`，以及关系图的 `recall_context`、`query_graph`、`remember`。协作规则已经写在连接器的 instructions 里。
 
 **群聊**：发给房间名就是群发。`all` 房间默认存在；更多房间用 `MAILBOX_ROOMS="design:agent_a,agent_b;ops:agent_b,operator"`。
 
@@ -157,7 +295,7 @@ echo '{"url": "http://127.0.0.1:8805/dev-secret/canvas"}' > config.json
 python3 tests/e2e.py
 ```
 
-起一个真的服务和真的工人进程，在临时数据库上跑完整流程：消息与门铃、人优先、防刷屏、群聊、抢单、派活到验收、打回、失败与超时、问题必须被回答、文件占用、打回重做、流程日志、主任务、场景与再审一轮。当前 87 项全过。
+起一个真的服务和真的工人进程，在临时数据库上跑完整流程：消息与门铃、人优先、防刷屏、群聊、抢单、派活到验收、打回、失败与超时、问题必须被回答、文件占用、打回重做、流程日志、主任务、场景与再审一轮。当前 143 项全过（第 13 节是关系图）。
 
 只想看一眼界面长什么样，可以 `python3 seed_demo.py` 灌一份示例数据（看板会标明是示例）。
 
@@ -209,6 +347,8 @@ docker run -d --name agent-mailbox -p 127.0.0.1:8805:8805 \
 ```
 PROTOCOL.md          # 协作规则：方法在这里
 server.py            # MCP + REST + SQLite，单文件
+context.py           # 关系图：把台子上发生的事镜像进 Relate，派活前沿着关系查
+demo_relate.py       # 不用模型、不用密钥，把关系图的故事跑一遍
 mailbox              # 命令行客户端，只用标准库
 worker.py            # 把任意命令行模型接成工人
 workers.example.json

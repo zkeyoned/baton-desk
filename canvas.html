@@ -1882,6 +1882,7 @@ async function boot() {
   cam = {x: 0, y: 0, s: 1}; apply(false);
   if (shown.length) { fit(); world.classList.remove("fly"); apply(false); }
   booted = true;
+  if (location.hash.startsWith("#rel") && CTXON) { const m = /^#rel=(.+)$/.exec(location.hash); openRel(m ? (m[1] === "all" ? {} : {task: decodeURIComponent(m[1])}) : undefined); }   // a link straight to the graph
   setInterval(load, 1500);
 }
 boot();
