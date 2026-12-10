@@ -68,6 +68,7 @@ def _rooms():
 ROOMS = _rooms()
 ROOM_LIMIT = int(os.environ.get("MAILBOX_ROOM_LIMIT", "20"))      # agent messages per room per 10 min
 PAIR_LIMIT = int(os.environ.get("MAILBOX_PAIR_LIMIT", "12"))      # messages per agent pair per 10 min
+OPEN_LIMIT = int(os.environ.get("MAILBOX_OPEN_LIMIT", "10"))      # jobs dispatched in the last hour that are still open
 STUCK_MIN = int(os.environ.get("MAILBOX_STUCK_MIN", "30"))        # a working ticket silent this long is "stuck"
 
 with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as _f:
@@ -414,8 +415,8 @@ def _create_job(worker, task, title="", cwd="", sender=DEFAULT_AGENT, redo_of=""
     with db() as c:
         n = c.execute("select count(*) from job where status in ('new','taken') and ts > ?",
                       (time.time() - 3600,)).fetchone()[0]
-        if n >= 10:
-            raise ValueError("already 10 open jobs in the last hour, wait a bit")
+        if n >= OPEN_LIMIT:
+            raise ValueError(f"already {OPEN_LIMIT} open jobs in the last hour, wait a bit")
         if parent and not c.execute("select 1 from goal where id=?", (parent,)).fetchone():
             raise ValueError(f"no goal {parent} — open one first (open_goal), or leave goal empty")
         if parent and c.execute("select stopped from goal where id=?", (parent,)).fetchone()["stopped"]:

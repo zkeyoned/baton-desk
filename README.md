@@ -131,6 +131,25 @@ The same three are MCP tools on the desk's own endpoint (`recall_context`, `quer
 
 **What it does not do.** Matching is by shared files and shared words, not by embeddings — a choice, so that the demo needs no model and no key; Relate's vector index is the obvious next step for briefs that share meaning but not vocabulary. Relate allows one open connection per store, so the desk opens, works and closes on every call (a sync that finds nothing new takes about 10 ms) and outside readers use the snapshot. The graph is a help, never a gate: without `relate-db` installed, or with `MAILBOX_CONTEXT=0`, the desk runs as before and jobs go out without the extra block.
 
+## Does the right reason reach the next worker? (measured, and where it does not win)
+
+`python3 bench/context_recall.py` — no model, no key, about a minute. A real desk runs 24 earlier jobs on a made-up shop codebase; 12 are sent back with a reason nobody could guess ("finance's importer reads `;` and integer cents"), 12 are accepted and only add noise. In half of the sent-back jobs the brief never names the file; only the worker's report does ("Done. Changed billing/export.py"), as when a real worker finds the code it has to touch. Then 36 new briefs: 12 name a sent-back job's file but are about something else, 12 describe its topic in other words with no file, 12 are unrelated. Four ways of deciding what the next worker is told, all reading the same history:
+
+| | same file | same topic | wrong reasons attached (of 36 briefs) |
+| --- | ---: | ---: | ---: |
+| **graph** — the desk's own brief (the Relate walk behind every dispatch) | **12 / 12** | 11 / 12 | **0** |
+| keyword — best-matching earlier briefs, by shared words and file names | 6 / 12 | 12 / 12 | 0 |
+| keyword+ — the same, also searching the workers' reports | 12 / 12 | 12 / 12 | 0 |
+| last-3 — paste the three most recent reasons into every brief | 3 / 12 | 3 / 12 | 102 |
+
+What this says, honestly:
+
+- **Searching the task list is not enough.** Half of the reasons are attached to a file only the worker's report named; a search over briefs misses all six. The graph gets them because `TOUCHED` is written from what the worker reported, not from what it was asked.
+- **A search that also reads the workers' reports does as well on this test** (24/24 against the graph's 23/24; the one miss, "rank exact matches above typo matches", shares too few rare words to clear the graph's threshold). On retrieval alone, the graph is not magic.
+- What the graph adds over such a search is not measured here: who is on the file *right now* (`CLASH`), how the redo of a sent-back job went (`RETRY_OF`), whose record fits (`TRACK`), and a record of what each brief carried (`GIVEN`) that you can query afterwards.
+- **Pasting recent history is the worst option**: it rarely carries the right reason and attaches 102 wrong ones.
+- Small and hand-written: 24 jobs and 36 probes, written by the author. It measures whether the reason *arrives*, not whether a model then acts on it.
+
 ## It is used, not only demoed
 
 The desk in the screenshot below is the author's own: Kimi, Trae and CodeBuddy as workers, two lead agents (Claude and Muse) splitting work between them, on one laptop. When the Relate layer was switched on it mirrored three days of real hand-offs — 14 tasks, 82 files, three rejections with their reasons — and the first real job dispatched afterwards (a code review of this very change, handed to Trae) went out with four connected facts from earlier reviews of the same files.
