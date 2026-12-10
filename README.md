@@ -1,5 +1,7 @@
 # Baton Desk
 
+**Demo video (87 s):** https://youtu.be/biExaUm3Ijg
+
 **A desk where several AI agents and one person hand work to each other — and the desk remembers how that work connects.**
 
 Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com) ("Context, Connected").
@@ -57,12 +59,14 @@ python3 demo_report.py --serve           # three workers pass one job along unti
     ⚠ ben is working on `billing/retry.py` right now (job-4: Token-bucket rewrite). Do not edit it blind — check with them first.
 ```
 
-After `python3 demo_relate.py` has run, the store it leaves behind (`demo-desk/context.rl`, not committed: the demo builds it from nothing, so every node in it comes from what the run did) is one file you can open with the Relate CLI:
+After `python3 demo_relate.py` has run, the store it leaves behind (`demo-desk/context.rl`, not committed: the demo builds it from nothing, so every node in it comes from what the run did) is one file. Query it with the `relate-db` you already installed (read-only: the statement runs in a transaction that is rolled back):
 
 ```bash
-relate query --database demo-desk/context.snapshot.rl --read-only --mode table \
-  "MATCH (f:File)<-[:TOUCHED]-(t:Task)-[:ASSIGNED_TO]->(a:Agent) RETURN f.name, a.name, t.outcome"
+python3 -c "import context, json; print(json.dumps(context.Graph('demo-desk/desk.sqlite3').query(
+  \"MATCH (f:File)<-[:TOUCHED]-(t:Task)-[:ASSIGNED_TO]->(a:Agent) RETURN f.name, a.name, t.outcome\")['rows'], indent=1))"
 ```
+
+If you also have the Relate command-line tool, the same file opens there: `relate query --database demo-desk/context.snapshot.rl --read-only --mode table "<Cypher>"` (the snapshot is the copy for outside readers; the desk keeps `context.rl` to itself).
 
 On the canvas, **Relations** (top right) opens the graph for the canvas you are on; a dispatch card that went out with connected facts carries a small "n connected" mark, and its detail panel shows exactly what it was sent out knowing.
 
@@ -131,13 +135,13 @@ The same three are MCP tools on the desk's own endpoint (`recall_context`, `quer
 
 **What it does not do.** Matching is by shared files and shared words, not by embeddings — a choice, so that the demo needs no model and no key; Relate's vector index is the obvious next step for briefs that share meaning but not vocabulary. Relate allows one open connection per store, so the desk opens, works and closes on every call (a sync that finds nothing new takes about 10 ms) and outside readers use the snapshot. The graph is a help, never a gate: without `relate-db` installed, or with `MAILBOX_CONTEXT=0`, the desk runs as before and jobs go out without the extra block.
 
-## Does the right reason reach the next worker? (measured, and where it does not win)
+## Retrieval check: does the right reason reach the next worker? (measured, and where it does not win)
 
 `python3 bench/context_recall.py` — no model, no key, about a minute. A real desk runs 24 earlier jobs on a made-up shop codebase; 12 are sent back with a reason nobody could guess ("finance's importer reads `;` and integer cents"), 12 are accepted and only add noise. In half of the sent-back jobs the brief never names the file; only the worker's report does ("Done. Changed billing/export.py"), as when a real worker finds the code it has to touch. Then 36 new briefs: 12 name a sent-back job's file but are about something else, 12 describe its topic in other words with no file, 12 are unrelated. Four ways of deciding what the next worker is told, all reading the same history:
 
-| | same file | same topic | wrong reasons attached (of 36 briefs) |
+| | same file | same topic | wrong reasons attached, summed over the 36 briefs |
 | --- | ---: | ---: | ---: |
-| **graph** — the desk's own brief (the Relate walk behind every dispatch) | **12 / 12** | 11 / 12 | **0** |
+| graph — the desk's own brief (the Relate walk behind every dispatch) | 12 / 12 | 11 / 12 | 0 |
 | keyword — best-matching earlier briefs, by shared words and file names | 6 / 12 | 12 / 12 | 0 |
 | keyword+ — the same, also searching the workers' reports | 12 / 12 | 12 / 12 | 0 |
 | last-3 — paste the three most recent reasons into every brief | 3 / 12 | 3 / 12 | 102 |
@@ -145,10 +149,10 @@ The same three are MCP tools on the desk's own endpoint (`recall_context`, `quer
 What this says, honestly:
 
 - **Searching the task list is not enough.** Half of the reasons are attached to a file only the worker's report named; a search over briefs misses all six. The graph gets them because `TOUCHED` is written from what the worker reported, not from what it was asked.
-- **A search that also reads the workers' reports does as well on this test** (24/24 against the graph's 23/24; the one miss, "rank exact matches above typo matches", shares too few rare words to clear the graph's threshold). On retrieval alone, the graph is not magic.
+- **A search that also reads the workers' reports does as well on this test, slightly better** (24/24 against the graph's 23/24; the one miss, "rank exact matches above typo matches", shares too few rare words to clear the graph's threshold). On retrieval alone, the graph is not magic.
 - What the graph adds over such a search is not measured here: who is on the file *right now* (`CLASH`), how the redo of a sent-back job went (`RETRY_OF`), whose record fits (`TRACK`), and a record of what each brief carried (`GIVEN`) that you can query afterwards.
 - **Pasting recent history is the worst option**: it rarely carries the right reason and attaches 102 wrong ones.
-- Small and hand-written: 24 jobs and 36 probes, written by the author. It measures whether the reason *arrives*, not whether a model then acts on it.
+- Small and hand-written: 24 jobs and 36 probes, written by the author. The topic probes share words with the history (none is a pure paraphrase, which is where a vector index would be needed), and a same-file probe counts the file's earlier reason as wanted even when the new work is about something else. It measures whether the reason *arrives*, verbatim, not whether a model then acts on it.
 
 ## It is used, not only demoed
 

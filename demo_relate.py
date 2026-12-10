@@ -16,7 +16,9 @@ What to look for:
   3. the desk notices a third worker is editing that file right now;
   4. the same graph answers plain Cypher, read-only.
 
-The store is left at ./demo-desk/context.rl (single file). Open it yourself:
+The store is left at ./demo-desk/context.rl (single file), with a read-only copy for outside readers at
+./demo-desk/context.snapshot.rl. Query it with the relate-db you installed (see the README), or, if you have
+the Relate command-line tool:
     relate query --database demo-desk/context.snapshot.rl --read-only --mode table \
       "MATCH (f:File)<-[:TOUCHED]-(t:Task)-[:ASSIGNED_TO]->(a:Agent) RETURN f.name, a.name, t.outcome"
 """

@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -30,14 +31,29 @@ try:
 except Exception:
     sys.exit("This demo needs Relate:  pip install -r requirements.txt")
 WPY = PY
-if subprocess.run([PY, "-c", "import PIL"], capture_output=True).returncode:
-    WPY = shutil.which("python3") or PY
-    if subprocess.run([WPY, "-c", "import PIL"], capture_output=True).returncode:
-        sys.exit("The stand-in workers draw with Pillow:  pip install pillow")
+try:
+    import PIL  # noqa: F401  — the stand-in workers draw the chart and the PDF with it
+except Exception:
+    sys.exit("This demo's stand-in workers draw with Pillow:  pip install -r requirements.txt")
 
 shutil.rmtree(DESK, ignore_errors=True)
 os.makedirs(DESK)
-port, SECRET = 8806, "demo"
+def free_port():
+    sk = socket.socket()
+    sk.bind(("127.0.0.1", 0))
+    p = sk.getsockname()[1]
+    sk.close()
+    return p
+
+
+def port_taken(p):
+    with socket.socket() as sk:
+        return sk.connect_ex(("127.0.0.1", p)) == 0
+
+
+if SERVE and port_taken(8806):
+    sys.exit("Port 8806 is in use (an earlier `demo_report.py --serve`?). Stop it, or run without --serve.")
+port, SECRET = (8806 if SERVE else free_port()), "demo"
 URL = f"http://127.0.0.1:{port}/{SECRET}"
 WORK = os.path.join(DESK, "work")
 workers = {n: {"cmd": [WPY, os.path.join(ROOT, "examples", "report_worker.py")], "timeout": 90} for n in ("ada", "ben", "cy")}
